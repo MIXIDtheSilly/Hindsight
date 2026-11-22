@@ -322,12 +322,39 @@ fn claude_hooks_installed() -> bool {
     })
 }
 
+/// Whether OpenCode loads our plugin: a `hindsight` plugin in its global plugins directory,
+/// or one named in its global config. A plugin added to a single project's config isn't seen.
+fn opencode_plugin_installed() -> bool {
+    let dirs = std::env::var_os("XDG_CONFIG_HOME")
+        .map(|d| std::path::PathBuf::from(d).join("opencode"))
+        .into_iter()
+        .chain(directories::BaseDirs::new().map(|d| d.home_dir().join(".config").join("opencode")));
+    dirs.into_iter().any(|dir| {
+        let in_plugins_dir = std::fs::read_dir(dir.join("plugins")).is_ok_and(|entries| {
+            entries.flatten().any(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .to_lowercase()
+                    .contains("hindsight")
+            })
+        });
+        in_plugins_dir
+            || ["opencode.jsonc", "opencode.json"].iter().any(|f| {
+                std::fs::read_to_string(dir.join(f))
+                    .is_ok_and(|s| s.to_lowercase().contains("hindsight"))
+            })
+    })
+}
+
 async fn get_connections(State(s): State<AppState>) -> ApiResult<Vec<Connection>> {
     let recent =
         |t: Option<chrono::DateTime<Utc>>| t.is_some_and(|t| Utc::now() - t < Duration::days(7));
     let cc_seen =
         s.db.last_event_ts(&["prompt_submitted", "tool_used"], Some("claude_code"))?;
     let hooks = claude_hooks_installed();
+    let oc_seen =
+        s.db.last_event_ts(&["prompt_submitted", "tool_used"], Some("opencode"))?;
+    let oc_plugin = opencode_plugin_installed();
     // From the Hindsight extension, or a WakaTime plugin (whose heartbeats that aren't
     // edits are stored as presence, see `wakatime`).
     let editor_seen = s.db.last_event_ts(
@@ -368,6 +395,17 @@ async fn get_connections(State(s): State<AppState>) -> ApiResult<Vec<Connection>
             },
             connected: hooks || recent(cc_seen),
             last_seen: cc_seen,
+        },
+        Connection {
+            id: "opencode",
+            name: "OpenCode",
+            detail: match (oc_plugin, recent(oc_seen)) {
+                (_, true) => "Prompts and tool use arriving".into(),
+                (true, false) => "Plugin installed, nothing this week".into(),
+                (false, _) => "Plugin not found in ~/.config/opencode".into(),
+            },
+            connected: oc_plugin || recent(oc_seen),
+            last_seen: oc_seen,
         },
         Connection {
             id: "editor",

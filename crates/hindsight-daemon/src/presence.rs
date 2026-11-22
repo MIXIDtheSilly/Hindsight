@@ -5,7 +5,8 @@
 //! things:
 //!
 //! 1. Which app owns the focused window, and is it an *agent app* (a terminal, an editor or
-//!    Claude itself; see [`DEFAULT_AGENT_APPS`])? A minimized app is never the focused one.
+//!    Claude or the OpenCode app itself; see [`DEFAULT_AGENT_APPS`])? A minimized app is
+//!    never the focused one.
 //! 2. How long ago the last keyboard or mouse input was.
 //!
 //! Input while an agent app is focused is recorded as `UserActive`, at most every
@@ -48,8 +49,9 @@ const FRESH_SECS: u64 = SAMPLE_SECS + 15;
 /// Apps that host an agent, matched case-insensitively against the executable name
 /// (without `.exe`) or the app's display name.
 pub const DEFAULT_AGENT_APPS: &[&str] = &[
-    // Claude
+    // Claude, and the OpenCode desktop app (its terminal UI runs in a terminal, below)
     "claude",
+    "opencode",
     // Editors
     "code",
     "code - insiders",

@@ -233,10 +233,15 @@ impl Db {
         let mut best: Option<i64> = None;
         for kind in kinds {
             let ms: Option<i64> = match source {
-                // The source is matched in the stored JSON; it is a fixed lowercase word.
+                // The source is matched in the stored JSON; it is a fixed lowercase word,
+                // either a plain value or the name inside `{"other": ...}`.
                 Some(src) => conn.query_row(
-                    "SELECT MAX(ts) FROM events WHERE kind = ?1 AND json LIKE ?2",
-                    params![kind, format!("%\"source\":\"{src}\"%")],
+                    "SELECT MAX(ts) FROM events WHERE kind = ?1 AND (json LIKE ?2 OR json LIKE ?3)",
+                    params![
+                        kind,
+                        format!("%\"source\":\"{src}\"%"),
+                        format!("%\"source\":{{\"other\":\"{src}\"}}%")
+                    ],
                     |r| r.get(0),
                 )?,
                 None => {
@@ -820,6 +825,18 @@ mod tests {
         );
         assert_eq!(
             db.last_event_ts(&["editor_activity"], Some("browser"))
+                .unwrap(),
+            None
+        );
+        let mut oc = ev(30, EventKind::ToolUsed);
+        oc.source = Source::opencode();
+        db.insert_event(&oc).unwrap();
+        assert_eq!(
+            db.last_event_ts(&["tool_used"], Some("opencode")).unwrap(),
+            ts(30)
+        );
+        assert_eq!(
+            db.last_event_ts(&["tool_used"], Some("claude_code"))
                 .unwrap(),
             None
         );
