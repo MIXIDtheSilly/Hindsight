@@ -322,54 +322,135 @@ fn claude_hooks_installed() -> bool {
     })
 }
 
-/// Whether OpenCode loads our plugin: a `hindsight` plugin in its global plugins directory,
-/// or one named in its global config. A plugin added to a single project's config isn't seen.
-fn opencode_plugin_installed() -> bool {
-    let dirs = std::env::var_os("XDG_CONFIG_HOME")
+/// The plugin's package name (`adapters/opencode/package.json`).
+const OPENCODE_PLUGIN: &str = "opencode-hindsight";
+
+/// OpenCode's global config directories: `$XDG_CONFIG_HOME/opencode` and `~/.config/opencode`.
+fn opencode_config_dirs() -> Vec<std::path::PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
         .map(|d| std::path::PathBuf::from(d).join("opencode"))
         .into_iter()
-        .chain(directories::BaseDirs::new().map(|d| d.home_dir().join(".config").join("opencode")));
-    dirs.into_iter().any(|dir| {
-        let in_plugins_dir = std::fs::read_dir(dir.join("plugins")).is_ok_and(|entries| {
-            entries.flatten().any(|e| {
-                e.file_name()
-                    .to_string_lossy()
-                    .to_lowercase()
-                    .contains("hindsight")
-            })
-        });
-        in_plugins_dir
+        .chain(directories::BaseDirs::new().map(|d| d.home_dir().join(".config").join("opencode")))
+        .collect()
+}
+
+/// Whether OpenCode loads our plugin: the plugin linked or copied into a global plugins
+/// directory, or its package listed in a global config's `plugins`. A plugin added to a
+/// single project isn't seen. Reads files: call it off the async runtime.
+fn opencode_plugin_installed(dirs: &[std::path::PathBuf]) -> bool {
+    dirs.iter().any(|dir| {
+        let linked = std::fs::read_dir(dir.join("plugins"))
+            .is_ok_and(|entries| entries.flatten().any(|e| is_our_plugin(&e.path())));
+        linked
             || ["opencode.jsonc", "opencode.json"].iter().any(|f| {
-                std::fs::read_to_string(dir.join(f))
-                    .is_ok_and(|s| s.to_lowercase().contains("hindsight"))
+                std::fs::read_to_string(dir.join(f)).is_ok_and(|s| config_lists_plugin(&s))
             })
     })
+}
+
+/// A plugins-directory entry that is this plugin: its directory (followed through a link),
+/// with our `package.json`. A broken link or an unrelated file with a similar name isn't.
+fn is_our_plugin(path: &std::path::Path) -> bool {
+    std::fs::read_to_string(path.join("package.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .is_some_and(|v| v.get("name").and_then(|n| n.as_str()) == Some(OPENCODE_PLUGIN))
+}
+
+/// Whether an OpenCode config (JSON with comments) lists our package under `plugins`, as a
+/// name or as `{"package": ...}`. Comments and other keys that mention it don't count.
+fn config_lists_plugin(text: &str) -> bool {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&strip_jsonc(text)) else {
+        return false;
+    };
+    let Some(plugins) = v.get("plugins").and_then(|p| p.as_array()) else {
+        return false;
+    };
+    plugins.iter().any(|p| {
+        let name = p
+            .as_str()
+            .or_else(|| p.get("package").and_then(|n| n.as_str()))
+            .unwrap_or("");
+        // `opencode-hindsight`, `opencode-hindsight@0.1.0` or a path ending in it.
+        let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
+        base == OPENCODE_PLUGIN || base.starts_with(&format!("{OPENCODE_PLUGIN}@"))
+    })
+}
+
+/// JSON with comments to JSON: drops `//` and `/* */` comments outside strings and commas
+/// before a closing bracket.
+fn strip_jsonc(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let (mut in_string, mut escaped) = (false, false);
+    while let Some(c) = chars.next() {
+        if in_string {
+            out.push(c);
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match (c, chars.peek()) {
+            ('"', _) => {
+                in_string = true;
+                out.push(c);
+            }
+            ('/', Some('/')) => while chars.next_if(|&n| n != '\n').is_some() {},
+            ('/', Some('*')) => {
+                chars.next();
+                let mut prev = ' ';
+                for n in chars.by_ref() {
+                    if prev == '*' && n == '/' {
+                        break;
+                    }
+                    prev = n;
+                }
+            }
+            (']' | '}', _) => {
+                let trimmed = out.trim_end().len();
+                if out[..trimmed].ends_with(',') {
+                    out.truncate(trimmed - 1);
+                }
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 async fn get_connections(State(s): State<AppState>) -> ApiResult<Vec<Connection>> {
     let recent =
         |t: Option<chrono::DateTime<Utc>>| t.is_some_and(|t| Utc::now() - t < Duration::days(7));
-    let cc_seen =
-        s.db.last_event_ts(&["prompt_submitted", "tool_used"], Some("claude_code"))?;
+    let cc_seen = s.db.last_event_ts(
+        &["prompt_submitted", "tool_used"],
+        Some(&Source::ClaudeCode),
+    )?;
     let hooks = claude_hooks_installed();
-    let oc_seen =
-        s.db.last_event_ts(&["prompt_submitted", "tool_used"], Some("opencode"))?;
-    let oc_plugin = opencode_plugin_installed();
+    let oc_seen = s.db.last_event_ts(
+        &["prompt_submitted", "tool_used"],
+        Some(&Source::opencode()),
+    )?;
     // From the Hindsight extension, or a WakaTime plugin (whose heartbeats that aren't
     // edits are stored as presence, see `wakatime`).
     let editor_seen = s.db.last_event_ts(
         &["editor_activity", "diff_reviewed", "user_active"],
-        Some("editor"),
+        Some(&Source::Editor),
     )?;
     let browser_seen = s.db.last_event_ts(&["browser_research"], None)?;
     let commit_seen = s.db.last_event_ts(&["commit"], None)?;
 
     let repos = s.db.repos()?;
-    let states = tokio::task::spawn_blocking(move || {
-        repos
+    let (states, oc_plugin) = tokio::task::spawn_blocking(move || {
+        let states = repos
             .iter()
             .map(|(_, root)| git::hook_state(std::path::Path::new(root)))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        (states, opencode_plugin_installed(&opencode_config_dirs()))
     })
     .await
     .map_err(|e| anyhow::anyhow!(e))?;
@@ -788,5 +869,50 @@ mod project_attribution_tests {
         s.db.insert_event(&old).unwrap();
         assert_eq!(post(&s, "/v1/snapshot", "{}").await, StatusCode::OK);
         assert_eq!(checkin_projects(&s.db), vec![None]);
+    }
+
+    #[test]
+    fn an_opencode_config_lists_the_plugin_only_under_plugins() {
+        let listed = r#"{
+            // our plugin
+            "plugins": ["other", "opencode-hindsight",],
+        }"#;
+        assert!(config_lists_plugin(listed));
+        assert!(config_lists_plugin(
+            r#"{"plugins": [{"package": "opencode-hindsight@0.1.0", "options": {}}]}"#
+        ));
+        assert!(config_lists_plugin(
+            r#"{"plugins": ["/home/me/Hindsight/adapters/opencode-hindsight"]}"#
+        ));
+        // Mentions that don't load it.
+        for text in [
+            r#"{ /* opencode-hindsight */ "plugins": [] }"#,
+            r#"{"mcp": {"hindsight": {"url": "http://x"}}, "plugins": ["opencode-hindsightish"]}"#,
+            r#"{"plugins": ["-opencode-hindsight-off"], "x": "// opencode-hindsight"}"#,
+            "not json",
+        ] {
+            assert!(!config_lists_plugin(text), "{text}");
+        }
+        // A `//` inside a string isn't a comment.
+        assert_eq!(
+            strip_jsonc(r#"{"u": "http://a/*b*/", "v": "\"//\""} // c"#).trim(),
+            r#"{"u": "http://a/*b*/", "v": "\"//\""}"#
+        );
+    }
+
+    #[test]
+    fn the_opencode_plugin_is_found_by_its_package_not_its_name() {
+        let dir = std::env::temp_dir().join(format!("hindsight-oc-{}", Uuid::now_v7()));
+        let plugins = dir.join("plugins");
+        std::fs::create_dir_all(plugins.join("hindsight")).unwrap();
+        // A folder named like it, without our package, isn't the plugin.
+        assert!(!opencode_plugin_installed(std::slice::from_ref(&dir)));
+        std::fs::write(
+            plugins.join("hindsight").join("package.json"),
+            r#"{"name": "opencode-hindsight"}"#,
+        )
+        .unwrap();
+        assert!(opencode_plugin_installed(std::slice::from_ref(&dir)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

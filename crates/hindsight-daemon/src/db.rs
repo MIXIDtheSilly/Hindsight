@@ -16,7 +16,7 @@ use chrono::{DateTime, TimeZone, Utc};
 use hindsight_core::api::ChainHead;
 use hindsight_core::chain::{self, Batch, Hash, GENESIS};
 use hindsight_core::privacy::Hasher;
-use hindsight_core::Event;
+use hindsight_core::{Event, Source};
 use rusqlite::{params, Connection, OptionalExtension};
 
 const SCHEMA: &str = "
@@ -111,14 +111,6 @@ impl Db {
 
     fn init(conn: Connection) -> Result<Self> {
         conn.execute_batch(SCHEMA)?;
-        // A pre-release build stored OpenCode's events as `"source":"opencode"`, which no
-        // build reads, so sealing failed on every sync. Pending events aren't hashed yet,
-        // so they can be rewritten to the `Other` form OpenCode uses now.
-        conn.execute(
-            r#"UPDATE events SET json = replace(json, '"source":"opencode"', '"source":{"other":"opencode"}')
-               WHERE batch_seq IS NULL AND json LIKE '%"source":"opencode"%'"#,
-            [],
-        )?;
         Ok(Db {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -235,32 +227,24 @@ impl Db {
     pub fn last_event_ts(
         &self,
         kinds: &[&str],
-        source: Option<&str>,
+        source: Option<&Source>,
     ) -> Result<Option<DateTime<Utc>>> {
-        let conn = self.conn();
-        let mut best: Option<i64> = None;
-        for kind in kinds {
-            let ms: Option<i64> = match source {
-                // The source is matched in the stored JSON; it is a fixed lowercase word,
-                // either a plain value or the name inside `{"other": ...}`.
-                Some(src) => conn.query_row(
-                    "SELECT MAX(ts) FROM events WHERE kind = ?1 AND (json LIKE ?2 OR json LIKE ?3)",
-                    params![
-                        kind,
-                        format!("%\"source\":\"{src}\"%"),
-                        format!("%\"source\":{{\"other\":\"{src}\"}}%")
-                    ],
-                    |r| r.get(0),
-                )?,
-                None => {
-                    conn.query_row("SELECT MAX(ts) FROM events WHERE kind = ?1", [kind], |r| {
-                        r.get(0)
-                    })?
-                }
-            };
-            best = best.max(ms);
+        if kinds.is_empty() {
+            return Ok(None);
         }
-        Ok(best.map(ms_to_dt))
+        let marks = vec!["?"; kinds.len()].join(", ");
+        let mut sql = format!("SELECT MAX(ts) FROM events WHERE kind IN ({marks})");
+        let mut args: Vec<String> = kinds.iter().map(|k| k.to_string()).collect();
+        if let Some(src) = source {
+            // The source is matched in the stored JSON, spelled exactly as it is serialized:
+            // `"claude_code"`, or `{"other":"opencode"}`.
+            sql.push_str(" AND json LIKE ?");
+            args.push(format!("%\"source\":{}%", serde_json::to_string(src)?));
+        }
+        let ms: Option<i64> =
+            self.conn()
+                .query_row(&sql, rusqlite::params_from_iter(args.iter()), |r| r.get(0))?;
+        Ok(ms.map(ms_to_dt))
     }
 
     // ---- local-only tables --------------------------------------------------------
@@ -752,34 +736,6 @@ mod tests {
     }
 
     #[test]
-    fn pending_events_from_the_pre_release_opencode_source_still_seal() {
-        let path = std::env::temp_dir().join(format!("hindsight-db-{}.db", uuid::Uuid::now_v7()));
-        let db = Db::open(&path).unwrap();
-        let mut e = ev(1, EventKind::Commit);
-        e.source = Source::opencode();
-        db.insert_event(&e).unwrap();
-        db.conn()
-            .execute(
-                r#"UPDATE events SET json = replace(json, '{"other":"opencode"}', '"opencode"')"#,
-                [],
-            )
-            .unwrap();
-        assert!(db.seal_pending().is_err(), "the old form can't be read");
-        drop(db);
-
-        let db = Db::open(&path).unwrap();
-        assert_eq!(db.seal_pending().unwrap(), Some(1));
-        assert_eq!(db.verify_chain().unwrap(), Ok(1));
-        let stored = db.events_since(Utc.timestamp_opt(0, 0).unwrap()).unwrap();
-        assert_eq!(stored[0].source, Source::opencode());
-        assert!(!stored[0].is_human_signal(), "still the agent's commit");
-        drop(db);
-        for suffix in ["", "-wal", "-shm"] {
-            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
-        }
-    }
-
-    #[test]
     fn tampering_with_a_stored_event_breaks_verification() {
         let db = Db::open_in_memory().unwrap();
         db.insert_event(&ev(1, EventKind::PromptSubmitted)).unwrap();
@@ -855,12 +811,12 @@ mod tests {
         db.insert_event(&e).unwrap();
         let ts = |s| Some(Utc.timestamp_opt(s, 0).unwrap());
         assert_eq!(
-            db.last_event_ts(&["editor_activity"], Some("editor"))
+            db.last_event_ts(&["editor_activity"], Some(&Source::Editor))
                 .unwrap(),
             ts(20)
         );
         assert_eq!(
-            db.last_event_ts(&["editor_activity"], Some("browser"))
+            db.last_event_ts(&["editor_activity"], Some(&Source::Browser))
                 .unwrap(),
             None
         );
@@ -868,11 +824,12 @@ mod tests {
         oc.source = Source::opencode();
         db.insert_event(&oc).unwrap();
         assert_eq!(
-            db.last_event_ts(&["tool_used"], Some("opencode")).unwrap(),
+            db.last_event_ts(&["tool_used"], Some(&Source::opencode()))
+                .unwrap(),
             ts(30)
         );
         assert_eq!(
-            db.last_event_ts(&["tool_used"], Some("claude_code"))
+            db.last_event_ts(&["tool_used"], Some(&Source::ClaudeCode))
                 .unwrap(),
             None
         );
