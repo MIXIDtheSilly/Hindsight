@@ -414,7 +414,7 @@ pub fn map_hook(
                 ..EventMeta::default()
             };
             if let Some(ti) = &input.tool_input {
-                let path = str_any(ti, &["file_path", "notebook_path", "path", "filePath"])
+                let path = str_any(ti, &["file_path", "notebook_path", "path"])
                     .or_else(|| str_field(ti, "patchText").and_then(patch_first_path));
                 if let Some(p) = path {
                     meta.entity_hash = Some(hasher.hash(p));
@@ -685,19 +685,14 @@ mod tests {
     }
 
     #[test]
-    fn opencode_write_and_old_claude_field_names_both_work() {
+    fn opencode_write_counts_lines_and_names_the_language() {
         let w = map_opencode(json!({
             "hook_event_name": "PostToolUse", "tool_name": "write",
             "tool_input": {"path": "/a.py", "content": "x\ny\nz\n"}
         }));
         assert_eq!(w[0].meta.lines_added, Some(3));
         assert_eq!(w[0].meta.lines_removed, None);
-        // OpenCode 1 called the path `filePath`.
-        let v1 = map_opencode(json!({
-            "hook_event_name": "PostToolUse", "tool_name": "edit",
-            "tool_input": {"filePath": "/a.ts", "oldString": "a", "newString": "b"}
-        }));
-        assert_eq!(v1[0].meta.language.as_deref(), Some("TypeScript"));
+        assert_eq!(w[0].meta.language.as_deref(), Some("Python"));
     }
 
     #[test]

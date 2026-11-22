@@ -366,9 +366,13 @@ fn attribute(
         }
 
         let tool = match iv.kind {
+            // The agent that was working: the nearest agent signal before this minute, else
+            // the first after it (a run whose first event lands just past the minute). With
+            // several agents, guessing one by name would be wrong.
             CreditKind::Watching => before()
                 .find(|ev| ev.kind.is_agent_signal())
-                .map_or_else(|| "Claude Code".to_string(), |ev| tool_label(&ev.source)),
+                .or_else(|| sorted[idx..].iter().find(|ev| ev.kind.is_agent_signal()))
+                .map_or_else(|| "Agents".to_string(), |ev| tool_label(&ev.source)),
             CreditKind::HandsOn => before()
                 .find(|ev| ev.is_human_signal())
                 .map_or_else(|| "Agent apps".to_string(), |ev| tool_label(&ev.source)),
@@ -877,6 +881,40 @@ mod tests {
         assert!(d.tools.contains_key("OpenCode"));
         assert!(!d.tools.contains_key("Claude Code"));
         assert!(d.markers.iter().any(|m| m.by_agent));
+    }
+
+    #[test]
+    fn watching_before_the_agents_first_event_is_still_that_agents() {
+        let run = Event::new(ts(200), Source::opencode(), EventKind::ToolUsed);
+        let sorted = [&run];
+        let times = [ms(run.ts)];
+        let iv = CreditedInterval {
+            start: ts(0),
+            end: ts(120),
+            project: None,
+            kind: CreditKind::Watching,
+        };
+        let (mut languages, mut tools) = (BTreeMap::new(), BTreeMap::new());
+        attribute(
+            &iv,
+            (0, i64::MAX),
+            &sorted,
+            &times,
+            &mut languages,
+            &mut tools,
+        );
+        assert_eq!(
+            tools.into_iter().collect::<Vec<_>>(),
+            vec![("OpenCode".to_string(), 120)]
+        );
+
+        // No agent signal at all: no agent is named.
+        let mut tools = BTreeMap::new();
+        attribute(&iv, (0, i64::MAX), &[], &[], &mut languages, &mut tools);
+        assert_eq!(
+            tools.into_iter().collect::<Vec<_>>(),
+            vec![("Agents".to_string(), 120)]
+        );
     }
 
     #[test]
