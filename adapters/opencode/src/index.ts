@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { makeSender } from "./emit.ts";
 import type { Plugin } from "./opencode.ts";
-import { EVENT_TYPES, Tracker } from "./payload.ts";
+import { EVENT_TYPES, TOOL_HOLD_MS, Tracker } from "./payload.ts";
 
 const EXE = process.platform === "win32" ? "hindsight-daemon.exe" : "hindsight-daemon";
 
@@ -25,6 +25,9 @@ const plugin: Plugin = {
         : process.env.HINDSIGHT_DAEMON_BIN || defaultCommand();
     const send = makeSender(command);
     const tracker = new Tracker(ctx.location.directory);
+    const sendAll = (payloads: ReturnType<Tracker["event"]>) => {
+      for (const payload of payloads) send(payload);
+    };
 
     const stop = new AbortController();
     void (async () => {
@@ -33,19 +36,24 @@ const plugin: Plugin = {
           types: [...EVENT_TYPES],
           signal: stop.signal,
         })) {
-          for (const payload of tracker.event(event)) send(payload);
+          sendAll(tracker.event(event));
         }
       } catch {
         // The stream ends when the plugin unloads.
       }
     })();
 
+    // A tool call that finished before the event stream delivered its run's start waits for
+    // that start (see `Tracker.toolFinished`); this sends any whose start never comes.
+    const sweep = setInterval(() => sendAll(tracker.overdue()), TOOL_HOLD_MS / 2);
+    sweep.unref?.();
+
     const before = await ctx.tool.hook("execute.before", (e) => {
       tracker.toolStarted(e.id);
     });
     const after = await ctx.tool.hook("execute.after", (e) => {
       try {
-        send(
+        sendAll(
           tracker.toolFinished({
             tool: e.tool,
             sessionID: e.sessionID,
@@ -61,6 +69,8 @@ const plugin: Plugin = {
 
     return async () => {
       stop.abort();
+      clearInterval(sweep);
+      sendAll(tracker.overdue(true));
       await before.dispose();
       await after.dispose();
     };

@@ -39,14 +39,17 @@ dependencies: there is nothing to `npm install` to use it.
 
 | OpenCode                                              | Hindsight event(s)                    | Recorded                                                                 |
 | ----------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------ |
-| a prompt you send (`session.inbox.enqueued`, `user`)  | `PromptSubmitted` + `AgentRunStarted` | prompt **length** and a keyed **hash**                                   |
+| a prompt the agent takes (`session.inbox.delivered`)  | `PromptSubmitted` + `AgentRunStarted` | prompt **length** and a keyed **hash**                                   |
 | a run nobody prompted (`session.execution.started`)   | `AgentRunStarted`                     | nothing else                                                             |
 | a finished tool call (`execute.after` tool hook)      | `ToolUsed`                            | tool name, duration, language, lines +/-, path **hash** (editing tools)  |
 | a run's end (`session.execution.succeeded`, `failed`, `interrupted`) | `AgentRunFinished`     | token counts and the model id                                            |
 
-Messages OpenCode adds itself (a finished background task, compaction) are not prompts and
-are not a sign you were there. Unlike Claude Code, OpenCode reports interrupted runs, so
-they end at once.
+A prompt counts from when OpenCode hands it to the agent, not from when you send it. A
+prompt you send while the agent works waits: a `steer` until the next step, a `queue` until
+the work in hand is done. A prompt you cancel before then is never recorded. Messages
+OpenCode adds itself (a finished background task, compaction) are not prompts and are not a
+sign you were there. Unlike Claude Code, OpenCode reports interrupted runs, so they end at
+once.
 
 **Never stored:** prompt text, file paths, file contents, command lines, tool output, or
 assistant messages. Session ids are hashed with a per-device random key. The project name is
@@ -69,9 +72,10 @@ arguments never reach the daemon. The daemon side is tested in
 
 ## Commits
 
-Hindsight installs a `post-commit` git hook in the repos you work in. OpenCode's shell sets
-`OPENCODE`, so a commit made from inside OpenCode is recorded as the agent's and doesn't
-count as you being there.
+Hindsight installs a `post-commit` git hook in the repos you work in. OpenCode's shell tool
+sets `OPENCODE_SESSION_ID`, so a commit the agent makes is recorded as the agent's and
+doesn't count as you being there. A commit you type in a terminal you opened in OpenCode is
+yours: that terminal may carry `OPENCODE`, but not the session id.
 
 ## Plugin behaviour you can rely on
 
@@ -81,8 +85,12 @@ count as you being there.
 - `emit` calls run one at a time, in order, each with a 5 second timeout.
 - `emit` writes straight to the local SQLite database, so it works whether or not
   `hindsight-daemon run` is running.
-- The plugin keeps a few numbers per open session in memory (the run's token counts).
-  Nothing is written to disk.
+- The plugin keeps a little per open session in memory: the run's token counts, and the
+  text of a prompt between you sending it and the agent taking it. Nothing is written to
+  disk.
+- Tool hooks run at once, but OpenCode's events arrive a moment later. A tool call that
+  finishes before its run's start has arrived waits for it (at most 2 seconds), so the
+  daemon always sees a run start before its tool calls.
 - OpenCode loads the plugin once per location (OpenCode Desktop's home folder, each
   project), and each copy records only its own location's sessions, so nothing is counted
   twice.
