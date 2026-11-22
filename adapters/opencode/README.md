@@ -81,8 +81,11 @@ count as you being there.
 - `emit` calls run one at a time, in order, each with a 5 second timeout.
 - `emit` writes straight to the local SQLite database, so it works whether or not
   `hindsight-daemon run` is running.
-- The plugin keeps a few numbers per open session in memory (the run's token counts,
-  the session's directory). Nothing is written to disk.
+- The plugin keeps a few numbers per open session in memory (the run's token counts).
+  Nothing is written to disk.
+- OpenCode loads the plugin once per location (OpenCode Desktop's home folder, each
+  project), and each copy records only its own location's sessions, so nothing is counted
+  twice.
 
 ## Troubleshooting
 

@@ -3,9 +3,9 @@ import { test } from "node:test";
 
 import { Tracker, type LooseEvent } from "../src/payload.ts";
 
-const SECRETS = ["sk-live-secret", "hunter2", "private_module", "rm -rf /secret", "ses_secret123"];
+const DIR = "/home/me/proj";
 
-function ev(type: string, data: object, directory = "/home/me/proj"): LooseEvent {
+function ev(type: string, data: object, directory = DIR): LooseEvent {
   return { type, location: { directory }, data };
 }
 
@@ -37,7 +37,7 @@ function clock() {
 }
 
 test("a prompt starts the run once, and the run ends with its tokens", () => {
-  const t = new Tracker("/fallback");
+  const t = new Tracker(DIR);
   const all = [
     ...t.event(userPrompt("s1", "fix the bug")),
     ...t.event(ev("session.execution.started", { sessionID: "s1" })),
@@ -61,7 +61,7 @@ test("a prompt starts the run once, and the run ends with its tokens", () => {
 });
 
 test("a run nobody prompted is a bare run start", () => {
-  const t = new Tracker("/fallback");
+  const t = new Tracker(DIR);
   const synthetic = ev("session.inbox.enqueued", {
     sessionID: "s1",
     inboxID: "m",
@@ -77,7 +77,7 @@ test("a run nobody prompted is a bare run start", () => {
 });
 
 test("a prompt queued mid-run does not swallow the next unprompted run", () => {
-  const t = new Tracker("/fallback");
+  const t = new Tracker(DIR);
   t.event(userPrompt("s1", "one"));
   t.event(ev("session.execution.started", { sessionID: "s1" }));
   t.event(userPrompt("s1", "two, queued"));
@@ -90,7 +90,7 @@ test("a prompt queued mid-run does not swallow the next unprompted run", () => {
 });
 
 test("interrupted and failed runs end too, and an empty run reports no usage", () => {
-  const t = new Tracker("/fallback");
+  const t = new Tracker(DIR);
   for (const type of ["interrupted", "failed"]) {
     t.event(ev("session.execution.started", { sessionID: "s1" }));
     const stop = t.event(ev(`session.execution.${type}`, { sessionID: "s1" }));
@@ -101,7 +101,7 @@ test("interrupted and failed runs end too, and an empty run reports no usage", (
 });
 
 test("sessions do not share usage", () => {
-  const t = new Tracker("/fallback");
+  const t = new Tracker(DIR);
   t.event(ev("session.execution.started", { sessionID: "a" }));
   t.event(ev("session.execution.started", { sessionID: "b" }));
   step("a", "claude-opus-5-5", [100, 0, 0, 0, 0]).forEach((e) => t.event(e));
@@ -112,15 +112,45 @@ test("sessions do not share usage", () => {
 });
 
 test("events for other things are ignored", () => {
-  const t = new Tracker("/fallback");
+  const t = new Tracker(DIR);
   assert.deepEqual(t.event({ type: "config.updated", data: {} }), []);
   assert.deepEqual(t.event({ type: "session.execution.started" }), []);
   assert.deepEqual(t.event(ev("session.inbox.enqueued", { sessionID: "s", item: { type: "compaction" } })), []);
 });
 
+test("each location's plugin instance records only that location's sessions", () => {
+  // OpenCode Desktop loads the plugin for the home folder and for the project, and both
+  // instances see every event. Only the project's instance may record the project's runs.
+  // As in OpenCode, a run's start and end name no location; prompts and steps do.
+  const bare = (type: string, sessionID: string): LooseEvent => ({ type, data: { sessionID } });
+  const home = new Tracker("/home/me");
+  const project = new Tracker(DIR);
+  const run = [
+    userPrompt("s1", "fix it"),
+    bare("session.execution.started", "s1"),
+    ...step("s1", "claude-sonnet-5-5", [10, 20, 0, 0, 0]),
+    bare("session.execution.succeeded", "s1"),
+    // A run nobody prompted, in a session no event has placed yet.
+    bare("session.execution.started", "s2"),
+    ...step("s2", "claude-sonnet-5-5", [1, 2, 0, 0, 0]),
+    bare("session.execution.succeeded", "s2"),
+  ];
+  assert.deepEqual(
+    run.flatMap((e) => home.event(e)),
+    [],
+  );
+  const recorded = run.flatMap((e) => project.event(e));
+  assert.deepEqual(
+    recorded.map((p) => `${p.session_id} ${p.hook_event_name}`),
+    ["s1 UserPromptSubmit", "s1 Stop", "s2 AgentRunStart", "s2 Stop"],
+  );
+  assert.equal(recorded[1].agent_usage?.input, 10);
+  assert.equal(recorded[3].agent_usage?.output, 2);
+});
+
 test("edit tools send the text to count, nothing else", () => {
   const c = clock();
-  const t = new Tracker("/fallback", c.now);
+  const t = new Tracker("/work/app", c.now);
   t.event(ev("session.execution.started", { sessionID: "s1" }, "/work/app"));
   t.toolStarted("call_1");
   c.advance(250);
@@ -136,8 +166,8 @@ test("edit tools send the text to count, nothing else", () => {
   assert.deepEqual(p.tool_input, { path: "/work/app/a.ts", oldString: "a", newString: "b" });
 });
 
-test("a failed edit sends no input, and a session never seen uses the plugin's directory", () => {
-  const t = new Tracker("/fallback");
+test("a failed edit sends no input, and a tool call is in the plugin's directory", () => {
+  const t = new Tracker(DIR);
   const p = t.toolFinished({
     tool: "write",
     sessionID: "unknown",
@@ -146,12 +176,12 @@ test("a failed edit sends no input, and a session never seen uses the plugin's d
     input: { path: "/x", content: "y" },
   });
   assert.equal(p.tool_input, undefined);
-  assert.equal(p.cwd, "/fallback");
+  assert.equal(p.cwd, DIR);
   assert.equal(p.duration_ms, undefined);
 });
 
 test("secrets other than the prompt and written text never reach the payloads", () => {
-  const t = new Tracker("/fallback");
+  const t = new Tracker(DIR);
   const out = [
     ...t.event(ev("session.execution.started", { sessionID: "ses_secret123" })),
     t.toolFinished({

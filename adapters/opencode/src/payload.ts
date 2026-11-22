@@ -50,6 +50,7 @@ const FILE_TOOLS: Record<string, readonly string[]> = {
 };
 
 const MAX_TRACKED = 500;
+const MAX_WAITING = 20;
 
 type Obj = Record<string, unknown>;
 
@@ -82,27 +83,53 @@ export interface ToolCall {
 /**
  * Follows OpenCode's sessions and says what to tell Hindsight about each event: a prompt
  * and the run it starts, runs nobody prompted, tool calls, and a run's end with its tokens.
+ *
+ * OpenCode starts one plugin instance per location (a desktop window's home folder, each
+ * project), and every instance's event stream carries every location's events. Tool hooks
+ * only run in the session's own location, so an instance keeps the events of its location
+ * and leaves the rest to theirs; otherwise each prompt and run is counted once per location.
+ * Prompts and steps name the session's location, but a run's start and end don't, so those
+ * wait until the session's location is known (its first step follows at once).
  */
 export class Tracker {
-  private readonly directories = new Map<string, string>();
   private readonly usage = new Map<string, Usage>();
   private readonly prompted = new Set<string>();
   private readonly toolStarts = new Map<string, number>();
+  /** Whether each session is in this instance's location, once an event has said. */
+  private readonly mine = new Map<string, boolean>();
+  /** Events of sessions whose location isn't known yet. */
+  private readonly waiting = new Map<string, LooseEvent[]>();
 
-  private readonly fallbackDirectory: string;
+  private readonly directory: string;
   private readonly clock: () => number;
 
-  constructor(fallbackDirectory: string, clock: () => number = Date.now) {
-    this.fallbackDirectory = fallbackDirectory;
+  constructor(directory: string, clock: () => number = Date.now) {
+    this.directory = directory;
     this.clock = clock;
   }
 
   event(e: LooseEvent): Payload[] {
+    const session = obj(e.data)?.sessionID;
+    if (typeof session !== "string") return [];
+    const where = e.location?.directory;
+    if (where !== undefined) remember(this.mine, session, where === this.directory);
+    const mine = this.mine.get(session);
+    if (mine === undefined) {
+      const queue = this.waiting.get(session) ?? [];
+      if (queue.length < MAX_WAITING) queue.push(e);
+      remember(this.waiting, session, queue);
+      return [];
+    }
+    const earlier = this.waiting.get(session) ?? [];
+    this.waiting.delete(session);
+    if (!mine) return [];
+    return [...earlier, e].flatMap((ev) => this.handle(ev, session));
+  }
+
+  private handle(e: LooseEvent, session: string): Payload[] {
     const data = obj(e.data);
-    const session = typeof data?.sessionID === "string" ? data.sessionID : undefined;
-    if (!data || !session) return [];
-    if (e.location?.directory) remember(this.directories, session, e.location.directory);
-    const base = { session_id: session, cwd: this.directory(session) };
+    if (!data) return [];
+    const base = { session_id: session, cwd: this.directory };
 
     switch (e.type) {
       case "session.inbox.enqueued": {
@@ -171,7 +198,7 @@ export class Tracker {
     const payload: Payload = {
       hook_event_name: "PostToolUse",
       session_id: call.sessionID,
-      cwd: this.directory(call.sessionID),
+      cwd: this.directory,
       tool_name: call.tool,
     };
     if (started !== undefined) payload.duration_ms = Math.max(0, this.clock() - started);
@@ -184,9 +211,5 @@ export class Tracker {
       payload.tool_input = picked;
     }
     return payload;
-  }
-
-  private directory(session: string): string {
-    return this.directories.get(session) ?? this.fallbackDirectory;
   }
 }
