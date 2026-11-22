@@ -8,13 +8,14 @@
   "exports": {
     ".": "./src/index.ts"
   },
-  "files": ["src"],
+  "files": [
+    "src"
+  ],
   "scripts": {
     "check": "tsc -p .",
     "test": "node --test test/*.test.ts"
   },
   "devDependencies": {
-    "@opencode/plugin": "2.3.2",
     "@types/node": "20.17.6",
     "typescript": "5.6.3"
   }

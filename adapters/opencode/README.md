@@ -102,6 +102,12 @@ count as you being there.
 ```sh
 cd adapters/opencode
 npm install
-npm run check   # types, against @opencode/plugin
+npm run check   # types
 npm test        # Node 22.18 or newer
 ```
+
+[`src/opencode.ts`](src/opencode.ts) declares the slice of the `@opencode/plugin` API the
+plugin uses, so checking types doesn't install OpenCode's ~270 dependencies. When targeting
+a new OpenCode release, check that slice against the real package:
+`npm install --no-save @opencode/plugin@<version>`, then assign the plugin to its
+`Plugin.Plugin` type.

@@ -2,9 +2,8 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import type { Plugin } from "@opencode/plugin";
-
 import { makeSender } from "./emit.ts";
+import type { Plugin } from "./opencode.ts";
 import { EVENT_TYPES, Tracker } from "./payload.ts";
 
 const EXE = process.platform === "win32" ? "hindsight-daemon.exe" : "hindsight-daemon";
@@ -16,7 +15,7 @@ function defaultCommand(): string {
   return existsSync(cargo) ? cargo : "hindsight-daemon";
 }
 
-const plugin: Plugin.Plugin = {
+const plugin: Plugin = {
   id: "hindsight",
   async setup(ctx) {
     const option = ctx.options.command;
