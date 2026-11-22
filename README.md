@@ -245,7 +245,8 @@ This is the initial scaffold. Working: the event schema, hash chain, attention c
 daemon (collector, local API, legacy WakaTime heartbeats, sync, login), the server
 (migrations, device login, sync, stats, WebSocket), the Claude Code hooks, the VS Code
 extension, and the tray/Byte/dashboard app with history, languages, tools, steering, kept AI
-code, token cost, commits and day summaries.
+code, token cost, commits and day summaries. Byte's questions fit what the agent is doing
+(editing, running commands, exploring or delegating), judged from its tool names alone.
 Still to do:
-evidence uploads and submissions, per-language and per-editor breakdowns in public stats, a
-real question bank for Byte, packaging and auto-start, and more adapters.
+evidence uploads and submissions, per-language and per-editor breakdowns in public stats,
+packaging and auto-start, and more adapters.

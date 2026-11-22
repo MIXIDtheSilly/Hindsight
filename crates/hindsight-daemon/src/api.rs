@@ -564,7 +564,8 @@ async fn byte_next(State(s): State<AppState>) -> ApiResult<ByteNextResponse> {
             .unwrap_or(0);
     s.db.kv_set("question_counter", &(counter + 1).to_string())?;
     s.db.kv_set_ms("last_asked_at", now)?;
-    let (text, mood) = byte::pick_question(counter);
+    let doing = byte::activity(&recent, ctx.credit.map(|c| c.last));
+    let (text, mood) = byte::pick_question(counter, doing);
     let project = recent.iter().rev().find_map(|e| e.project.clone());
     Ok(Json(ByteNextResponse {
         question: Some(ByteQuestion {

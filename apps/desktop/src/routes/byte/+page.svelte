@@ -160,7 +160,7 @@
                 bind:value={answer}
                 onkeydown={onKey}
                 type="text"
-                placeholder={prompt.mode === 'note' ? 'Write it down' : 'A quick thought'}
+                placeholder={prompt.mode === 'note' ? 'Write it down' : 'In a sentence'}
                 aria-labelledby="byte-text"
                 disabled={busy}
               />

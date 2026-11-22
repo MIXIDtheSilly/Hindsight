@@ -96,18 +96,109 @@ pub fn should_ask(ctx: &Context) -> bool {
     ctx.last_asked.is_none_or(|asked| asked < c.last)
 }
 
-const QUESTIONS: &[(&str, &str)] = &[
+/// What the agent has mostly been doing since your last contribution, from its tool names
+/// alone (never their input). Byte asks about that, so the question fits the moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Activity {
+    /// Writing or changing files.
+    Editing,
+    /// Running commands: builds, tests, scripts.
+    Running,
+    /// Reading, searching the code or the web.
+    Exploring,
+    /// Handing work to a subagent.
+    Delegating,
+    /// Nothing to go on (no tool calls yet, or tools Byte doesn't know).
+    Working,
+}
+
+impl Activity {
+    /// Claude Code's and OpenCode's tool names (OpenCode spells them in lower case).
+    fn of_tool(name: &str) -> Option<Activity> {
+        Some(match name.to_ascii_lowercase().as_str() {
+            "edit" | "multiedit" | "write" | "patch" | "notebookedit" => Activity::Editing,
+            "bash" | "shell" => Activity::Running,
+            "read" | "grep" | "glob" | "list" | "ls" | "webfetch" | "websearch" => {
+                Activity::Exploring
+            }
+            "task" | "agent" => Activity::Delegating,
+            _ => return None,
+        })
+    }
+}
+
+/// The kind of tool the agent used most since `since` (ties go to the one used last).
+pub fn activity(events: &[Event], since: Option<DateTime<Utc>>) -> Activity {
+    let mut seen: Vec<(Activity, usize, DateTime<Utc>)> = Vec::new();
+    let tools = events
+        .iter()
+        .filter(|e| e.kind == EventKind::ToolUsed && since.is_none_or(|s| e.ts >= s));
+    for e in tools {
+        let Some(a) = e.meta.tool_name.as_deref().and_then(Activity::of_tool) else {
+            continue;
+        };
+        match seen.iter_mut().find(|(k, _, _)| *k == a) {
+            Some((_, n, last)) => {
+                *n += 1;
+                *last = (*last).max(e.ts);
+            }
+            None => seen.push((a, 1, e.ts)),
+        }
+    }
+    seen.into_iter()
+        .max_by_key(|&(_, n, last)| (n, last))
+        .map_or(Activity::Working, |(a, _, _)| a)
+}
+
+// Byte's questions, by what the agent is doing: `(text, mood)`. What makes a good one:
+// * Only someone following along can answer it. It asks about the last few minutes, not
+//   the session: "what are you hoping to ship?" can be answered from memory.
+// * Open, never yes/no. "No" is a quick reply that only keeps time counting for a minute,
+//   so Byte would be back 30 seconds later. Each asks what, which or why.
+// * One sentence, nothing to look up. You already know it if you were watching.
+// * Worth reading later. Answers go into your history, so they should describe the work.
+// * Fits the bubble: two lines, at most `MAX_QUESTION_CHARS`.
+const EDITING: &[(&str, &str)] = &[
+    ("Which code is the agent changing, and why?", "nerd"),
+    ("What should this change fix or add once it's done?", "nerd"),
+    ("What will you check first in the agent's edit?", "wave"),
+];
+const RUNNING: &[(&str, &str)] = &[
+    ("What is the agent running, and what do you expect?", "nerd"),
+    ("What would tell you this run worked?", "wave"),
+    ("If this fails, what's your best guess why?", "dumb"),
+];
+const EXPLORING: &[(&str, &str)] = &[
+    ("What is the agent looking for?", "dumb"),
+    ("What question is the agent trying to answer?", "nerd"),
+    ("What has the agent found so far?", "happy"),
+];
+const DELEGATING: &[(&str, &str)] = &[
+    ("What did the agent hand off to a helper?", "nerd"),
+    ("What is the side task the agent just started for?", "dumb"),
+];
+const WORKING: &[(&str, &str)] = &[
     ("What is the agent working on right now?", "nerd"),
-    ("Anything you would change about the last result?", "nerd"),
-    ("What are you hoping to ship in this session?", "wave"),
-    ("Did the agent surprise you just now? How?", "happy"),
-    ("What is the next thing you will check?", "nerd"),
-    ("In a few words: what did you just decide?", "wave"),
+    ("What is the agent's next step, as you see it?", "wave"),
+    ("What's the trickiest part of what it's doing?", "happy"),
+    ("What will you check when the agent is done?", "wave"),
 ];
 
-/// Pick a question (round-robin by a persisted counter): `(text, mood)`.
-pub fn pick_question(counter: u64) -> (&'static str, &'static str) {
-    QUESTIONS[(counter % QUESTIONS.len() as u64) as usize]
+fn questions(a: Activity) -> &'static [(&'static str, &'static str)] {
+    match a {
+        Activity::Editing => EDITING,
+        Activity::Running => RUNNING,
+        Activity::Exploring => EXPLORING,
+        Activity::Delegating => DELEGATING,
+        Activity::Working => WORKING,
+    }
+}
+
+/// Pick a question about `activity`, round-robin by a persisted counter that goes up by one
+/// per question, so Byte never asks the same thing twice in a row: `(text, mood)`.
+pub fn pick_question(counter: u64, activity: Activity) -> (&'static str, &'static str) {
+    let qs = questions(activity);
+    qs[(counter % qs.len() as u64) as usize]
 }
 
 #[cfg(test)]
@@ -247,9 +338,78 @@ mod tests {
         assert!(!should_ask(&cx));
     }
 
+    const ALL: [Activity; 5] = [
+        Activity::Editing,
+        Activity::Running,
+        Activity::Exploring,
+        Activity::Delegating,
+        Activity::Working,
+    ];
+
     #[test]
-    fn questions_cycle() {
-        assert_eq!(pick_question(0), pick_question(QUESTIONS.len() as u64));
-        assert_ne!(pick_question(0).0, pick_question(1).0);
+    fn questions_cycle_without_repeating() {
+        for a in ALL {
+            let n = questions(a).len() as u64;
+            assert!(n >= 2, "{a:?} needs two questions to avoid repeats");
+            assert_eq!(pick_question(0, a), pick_question(n, a));
+            for c in 0..n {
+                assert_ne!(pick_question(c, a).0, pick_question(c + 1, a).0);
+            }
+        }
+    }
+
+    /// Longest question, in characters: two lines of the bubble.
+    const MAX_QUESTION_CHARS: usize = 60;
+
+    #[test]
+    fn questions_are_open_and_fit_the_bubble() {
+        let open = ["What", "Which", "Why", "How", "Where", "If"];
+        for a in ALL {
+            for &(text, mood) in questions(a) {
+                assert!(
+                    text.chars().count() <= MAX_QUESTION_CHARS,
+                    "too long: {text}"
+                );
+                assert!(text.ends_with('?'), "not a question: {text}");
+                let first = text.split([' ', '\'']).next().unwrap();
+                assert!(open.contains(&first), "not open-ended: {text}");
+                assert!(["wave", "happy", "nerd", "dumb"].contains(&mood));
+            }
+        }
+    }
+
+    fn tool(name: &str, secs: i64) -> Event {
+        let mut e = ev(EventKind::ToolUsed, secs);
+        e.meta.tool_name = Some(name.into());
+        e
+    }
+
+    #[test]
+    fn activity_is_the_most_used_kind_of_tool() {
+        let events = [
+            tool("Read", 1),
+            tool("Edit", 2),
+            tool("MultiEdit", 3),
+            tool("Bash", 4),
+        ];
+        assert_eq!(activity(&events, None), Activity::Editing);
+        // OpenCode's lower-case names count the same.
+        assert_eq!(activity(&[tool("bash", 1)], None), Activity::Running);
+        assert_eq!(activity(&[tool("Task", 1)], None), Activity::Delegating);
+    }
+
+    #[test]
+    fn activity_ties_go_to_the_latest_and_only_count_since_you_contributed() {
+        let events = [tool("Grep", 1), tool("Bash", 2)];
+        assert_eq!(activity(&events, None), Activity::Running);
+        let events = [tool("Edit", 1), tool("Edit", 2), tool("Grep", 10)];
+        assert_eq!(activity(&events, Some(ts(5))), Activity::Exploring);
+    }
+
+    #[test]
+    fn activity_without_known_tools_is_working() {
+        assert_eq!(activity(&[], None), Activity::Working);
+        let events = [tool("TodoWrite", 1), ev(EventKind::PromptSubmitted, 2)];
+        assert_eq!(activity(&events, None), Activity::Working);
     }
 }
