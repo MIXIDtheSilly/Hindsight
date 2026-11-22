@@ -245,7 +245,7 @@
       <div class="card-head">
         <div>
           <h2 id="tokens-title" class="card-title card-title--sm">Tokens and cost</h2>
-          <span class="card-sub">Claude Code, at API prices</span>
+          <span class="card-sub">Your agents, at API prices</span>
         </div>
       </div>
       {#if v.tokens.total === 0}

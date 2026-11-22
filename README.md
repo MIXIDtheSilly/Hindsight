@@ -91,10 +91,12 @@ window, live in [`crates/hindsight-core/src/attention.rs`](crates/hindsight-core
   To tell, the hook reads the commit's added lines on your computer and compares their keyed
   hashes with the agent's (file names only to skip lockfiles); the lines, hashes and names are
   never stored or uploaded, only the two counts. Commit messages are never read.
-  Commits made from inside Claude Code are marked as the agent's and don't count as you being
-  there.
+  Commits made from inside Claude Code or OpenCode are marked as the agent's and don't count as
+  you being there.
 - **Tokens.** When a Claude Code run finishes, the daemon reads the session transcript for
   its token counts and model id only, to show what the agent would cost at API prices.
+  OpenCode keeps no transcript file: its plugin counts the run's tokens itself and sends the
+  same numbers and model id, nothing else.
 - **Kept AI code: only the counts travel.** Keyed hashes of the lines the agent adds are kept
   in a local-only table, with each project's repo location. A week later the daemon checks
   whether those lines are still in the repo. The hashes and repo locations never leave your
@@ -115,7 +117,7 @@ window, live in [`crates/hindsight-core/src/attention.rs`](crates/hindsight-core
   [`adapters/vscode`](adapters/vscode/README.md).
 - **Presence is a timer, not a keylogger.** Every 5 seconds the daemon asks the OS how long
   it has been since the last keyboard or mouse input, and whether the focused app is one of
-  your agent apps (terminals, editors, Claude). The app name is compared
+  your agent apps (terminals, editors, Claude, OpenCode). The app name is compared
   against that list and thrown away. Only the yes/no answer and the idle duration are used,
   never which keys or what is on screen. It is what lets reading the agent's output count as
   effort. Set `HINDSIGHT_AGENT_APPS=code,windowsterminal,...` to replace the app list, or
@@ -135,6 +137,7 @@ window, live in [`crates/hindsight-core/src/attention.rs`](crates/hindsight-core
 
 ```
   Claude Code hooks ─┐
+  OpenCode plugin    ┤
   VS Code extension  ┼─▶  hindsight-daemon  (one small Rust binary)
   WakaTime (legacy) ─┘     │  SQLite: events + hash-chained batches
                            │  local API on 127.0.0.1 (token file)
@@ -159,6 +162,7 @@ window, live in [`crates/hindsight-core/src/attention.rs`](crates/hindsight-core
 | `crates/hindsight-server`  | Central API, migrations, Hack Club Auth                                    |
 | `apps/desktop`             | Tauri v2 + SvelteKit: tray, Byte popup, recap                              |
 | `adapters/claude-code`     | Hook config and install guide for Claude Code                              |
+| `adapters/opencode`        | Plugin and install guide for OpenCode                                      |
 | `adapters/vscode`          | VS Code extension: edits and diff reviews                                  |
 
 ## Run it locally
@@ -184,8 +188,8 @@ npm install
 npm run tauri dev
 ```
 
-Then install the [Claude Code adapter](adapters/claude-code/README.md) so your prompts and tool
-use reach the daemon, and the [VS Code extension](adapters/vscode/README.md) so your own
+Then install the [Claude Code adapter](adapters/claude-code/README.md) (or the
+[OpenCode plugin](adapters/opencode/README.md)) so your prompts and tool use reach the daemon, and the [VS Code extension](adapters/vscode/README.md) so your own
 edits and diff reviews count.
 
 ### Hack Club Auth

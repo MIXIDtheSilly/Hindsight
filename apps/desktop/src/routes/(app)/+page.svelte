@@ -230,7 +230,7 @@
     <div class="card-head">
       <div>
         <h2 id="tokens-title" class="card-title card-title--sm">Tokens and cost</h2>
-        <span class="card-sub">All models, read from Claude Code</span>
+        <span class="card-sub">All models, from Claude Code and OpenCode</span>
       </div>
     </div>
     <dl class="kv money">
