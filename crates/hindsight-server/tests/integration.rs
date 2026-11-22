@@ -101,6 +101,71 @@ fn minute_ago(mins: i64) -> i64 {
 }
 
 #[tokio::test]
+async fn opencode_events_upload_and_keep_their_source() {
+    let Ok(base_url) = std::env::var("DATABASE_URL") else {
+        eprintln!("DATABASE_URL not set; skipping Postgres integration test");
+        return;
+    };
+    let db = TestDb::create(&base_url).await;
+    hindsight_server::prepare_database(&db.pool)
+        .await
+        .expect("migrations");
+    let state = AppState::new(db.pool.clone(), Config::for_tests(db.url.clone())).unwrap();
+    let app = hindsight_server::router(state);
+
+    let (user_id,): (Uuid,) = sqlx::query_as(
+        "INSERT INTO users (hca_id, username, slack_id, verification_status)
+         VALUES ('ident!oc', 'opencoder', 'U456', 'verified') RETURNING id",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    let key = "hsd_opencode_device_key";
+    sqlx::query("INSERT INTO devices (user_id, name, api_key_hash) VALUES ($1, 'mac', $2)")
+        .bind(user_id)
+        .bind(blake3::hash(key.as_bytes()).as_bytes().to_vec())
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    let t0 = chrono::DateTime::from_timestamp(minute_ago(30), 0).unwrap();
+    let at = |secs: i64, kind: EventKind| {
+        Event::new(t0 + Duration::seconds(secs), Source::opencode(), kind)
+            .with_project(Some("hindsight".into()))
+    };
+    let mut finished = at(45, EventKind::AgentRunFinished);
+    finished.meta.model = Some("claude-sonnet-5-5".into());
+    finished.meta.input_tokens = Some(10);
+    finished.meta.output_tokens = Some(20);
+    let batch = Batch::seal(
+        1,
+        GENESIS,
+        vec![
+            at(0, EventKind::PromptSubmitted),
+            at(0, EventKind::AgentRunStarted),
+            at(20, EventKind::ToolUsed),
+            at(30, EventKind::Commit),
+            finished,
+        ],
+    );
+    let body = json!({"schema_version": 1, "batches": [WireBatch::from(&batch)]});
+    let (st, resp) = call(&app, "POST", "/api/v1/batches", Some(key), Some(body)).await;
+    assert_eq!(st, StatusCode::OK, "{resp}");
+    assert_eq!(resp["accepted_events"], 5);
+    assert_eq!(resp["head"]["seq"], 1);
+
+    let (sources,): (Vec<String>,) = sqlx::query_as(
+        "SELECT array_agg(DISTINCT (body->'source')::text) FROM events WHERE user_id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(sources, vec![r#"{"other": "opencode"}"#.to_string()]);
+    db.drop().await;
+}
+
+#[tokio::test]
 async fn migrations_device_flow_uploads_and_stats() {
     let Ok(base_url) = std::env::var("DATABASE_URL") else {
         eprintln!("DATABASE_URL not set; skipping Postgres integration test");

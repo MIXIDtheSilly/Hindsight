@@ -111,6 +111,14 @@ impl Db {
 
     fn init(conn: Connection) -> Result<Self> {
         conn.execute_batch(SCHEMA)?;
+        // A pre-release build stored OpenCode's events as `"source":"opencode"`, which no
+        // build reads, so sealing failed on every sync. Pending events aren't hashed yet,
+        // so they can be rewritten to the `Other` form OpenCode uses now.
+        conn.execute(
+            r#"UPDATE events SET json = replace(json, '"source":"opencode"', '"source":{"other":"opencode"}')
+               WHERE batch_seq IS NULL AND json LIKE '%"source":"opencode"%'"#,
+            [],
+        )?;
         Ok(Db {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -741,6 +749,34 @@ mod tests {
         assert_eq!(head.event_count, 3);
         assert_eq!(head.hash.len(), 64);
         assert_eq!(db.verify_chain().unwrap(), Ok(2));
+    }
+
+    #[test]
+    fn pending_events_from_the_pre_release_opencode_source_still_seal() {
+        let path = std::env::temp_dir().join(format!("hindsight-db-{}.db", uuid::Uuid::now_v7()));
+        let db = Db::open(&path).unwrap();
+        let mut e = ev(1, EventKind::Commit);
+        e.source = Source::opencode();
+        db.insert_event(&e).unwrap();
+        db.conn()
+            .execute(
+                r#"UPDATE events SET json = replace(json, '{"other":"opencode"}', '"opencode"')"#,
+                [],
+            )
+            .unwrap();
+        assert!(db.seal_pending().is_err(), "the old form can't be read");
+        drop(db);
+
+        let db = Db::open(&path).unwrap();
+        assert_eq!(db.seal_pending().unwrap(), Some(1));
+        assert_eq!(db.verify_chain().unwrap(), Ok(1));
+        let stored = db.events_since(Utc.timestamp_opt(0, 0).unwrap()).unwrap();
+        assert_eq!(stored[0].source, Source::opencode());
+        assert!(!stored[0].is_human_signal(), "still the agent's commit");
+        drop(db);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
     }
 
     #[test]
