@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::attention::{self, AttentionConfig, CreditKind, CreditedInterval};
-use crate::event::CheckinKind;
+use crate::event::{CheckinKind, OPENCODE};
 use crate::pricing::Tokens;
 use crate::{recap, Event, EventKind, Source};
 use chrono::{DateTime, Duration, Utc};
@@ -282,6 +282,7 @@ fn tool_label(source: &Source) -> String {
         // Presence: typing or clicking while an agent app (terminal, editor, Claude) had focus.
         Source::Daemon => "Agent apps".into(),
         Source::Git => "Git".into(),
+        Source::Other(name) if name == OPENCODE => "OpenCode".into(),
         Source::Other(name) => name.clone(),
     }
 }
@@ -463,7 +464,7 @@ fn marker(e: &Event) -> Option<Marker> {
         lines_removed: (kind == MarkerKind::Commit)
             .then_some(e.meta.lines_removed)
             .flatten(),
-        by_agent: kind == MarkerKind::Commit && e.source == Source::ClaudeCode,
+        by_agent: kind == MarkerKind::Commit && e.source.is_agent(),
     })
 }
 
@@ -854,6 +855,28 @@ mod tests {
         assert_eq!(d.markers[0].text.as_deref(), Some("switched to sqlx"));
         assert!(d.markers[1].by_agent);
         assert_eq!(d.commits, 1);
+    }
+
+    #[test]
+    fn opencode_time_is_labelled_and_its_commits_are_the_agents() {
+        let oc = |kind, secs| {
+            let mut e =
+                Event::new(ts(secs), Source::opencode(), kind).with_project(Some("a".into()));
+            e.meta.session_hash = Some("s1".into());
+            e
+        };
+        let mut commit = oc(EventKind::Commit, 1150);
+        commit.meta.commit_hash = Some("abc1234".into());
+        let d = day(&[
+            oc(EventKind::PromptSubmitted, 1000),
+            oc(EventKind::AgentRunStarted, 1000),
+            oc(EventKind::ToolUsed, 1100),
+            commit,
+            oc(EventKind::AgentRunFinished, 1200),
+        ]);
+        assert!(d.tools.contains_key("OpenCode"));
+        assert!(!d.tools.contains_key("Claude Code"));
+        assert!(d.markers.iter().any(|m| m.by_agent));
     }
 
     #[test]

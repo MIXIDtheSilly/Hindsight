@@ -17,6 +17,9 @@ use uuid::Uuid;
 /// Current event schema version. Bump when the serialized shape changes.
 pub const SCHEMA_VERSION: u16 = 1;
 
+/// The name OpenCode's events carry in [`Source::Other`].
+pub const OPENCODE: &str = "opencode";
+
 /// What produced the event.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -36,12 +39,28 @@ impl Source {
     pub fn parse(s: &str) -> Source {
         match s.trim().to_ascii_lowercase().replace('_', "-").as_str() {
             "claude-code" => Source::ClaudeCode,
+            "opencode" | "open-code" => Source::opencode(),
             "editor" => Source::Editor,
             "desktop" => Source::Desktop,
             "daemon" => Source::Daemon,
             "browser" => Source::Browser,
             "git" => Source::Git,
             other => Source::Other(other.to_string()),
+        }
+    }
+
+    /// OpenCode. It travels as `Other("opencode")`, so a server that predates it still
+    /// accepts its events and the hash chain keeps verifying.
+    pub fn opencode() -> Source {
+        Source::Other(OPENCODE.into())
+    }
+
+    /// A coding agent: a source whose runs, tool calls and commits are the agent's own work.
+    pub fn is_agent(&self) -> bool {
+        match self {
+            Source::ClaudeCode => true,
+            Source::Other(name) => name == OPENCODE,
+            _ => false,
         }
     }
 }
@@ -219,10 +238,10 @@ impl Event {
     }
 
     /// A sign a person is at the computer. Like [`EventKind::is_human_signal`], except a
-    /// commit the agent made (the git hook records it with source `claude_code`) is not.
+    /// commit the agent made (the git hook records it with the agent's source, such as
+    /// `claude_code`) is not.
     pub fn is_human_signal(&self) -> bool {
-        self.kind.is_human_signal()
-            && !(self.kind == EventKind::Commit && self.source == Source::ClaudeCode)
+        self.kind.is_human_signal() && !(self.kind == EventKind::Commit && self.source.is_agent())
     }
 
     /// Something you *did* to the work, not just a sign you were there: a prompt, an edit,
@@ -357,6 +376,20 @@ mod tests {
         assert_eq!(Source::parse("Claude_Code"), Source::ClaudeCode);
         assert_eq!(Source::parse("zed"), Source::Other("zed".into()));
         assert_eq!(Source::parse("git"), Source::Git);
+        assert_eq!(Source::parse("opencode"), Source::opencode());
+        assert_eq!(Source::parse("OpenCode"), Source::opencode());
+        assert_eq!(Source::parse("open_code"), Source::opencode());
+    }
+
+    #[test]
+    fn opencode_uses_the_other_source_every_server_accepts() {
+        // The daemon's connection check matches this text in the stored JSON.
+        assert_eq!(
+            serde_json::to_string(&Source::opencode()).unwrap(),
+            "{\"other\":\"opencode\"}"
+        );
+        assert!(Source::opencode().is_agent());
+        assert!(!Source::Other("zed".into()).is_agent());
     }
 
     #[test]
@@ -394,6 +427,11 @@ mod tests {
         let agents = Event::new(Utc::now(), Source::ClaudeCode, EventKind::Commit);
         assert!(mine.is_human_signal());
         assert!(!agents.is_human_signal());
+        let opencodes = Event::new(Utc::now(), Source::opencode(), EventKind::Commit);
+        assert!(!opencodes.is_human_signal());
+        // Other kinds from an agent source are unaffected.
+        let prompt = Event::new(Utc::now(), Source::opencode(), EventKind::PromptSubmitted);
+        assert!(prompt.is_human_signal());
     }
 
     #[test]

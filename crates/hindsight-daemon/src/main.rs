@@ -204,8 +204,16 @@ fn emit(source: &str) -> Result<()> {
     let mut events = hook::map_hook(&input, Source::parse(source), now, &hasher);
     let project = input.cwd.as_deref().and_then(hook::project_from_cwd);
 
-    // A finished run: add the tokens it used, read from the session transcript.
-    if let (Some(path), Some(fin)) = (
+    // A finished run: add the tokens it used. An agent with no transcript (OpenCode) counts
+    // them itself; Claude Code's are read from the session transcript.
+    if let (Some(u), Some(fin)) = (
+        &input.agent_usage,
+        events
+            .iter_mut()
+            .find(|e| e.kind == EventKind::AgentRunFinished),
+    ) {
+        attach_usage(fin, &u.tokens(), u.model.clone());
+    } else if let (Some(path), Some(fin)) = (
         input.transcript_path.as_deref(),
         events
             .iter_mut()
@@ -230,16 +238,7 @@ fn emit(source: &str) -> Result<()> {
         let offset = stored.unwrap_or(0);
         if let Ok(u) = hook::transcript_usage(std::path::Path::new(path), offset, since) {
             db.kv_set(&key, &u.next_offset.to_string())?;
-            if u.tokens.total() > 0 {
-                fin.meta.model = u.model;
-                fin.meta.input_tokens = Some(u.tokens.input);
-                fin.meta.output_tokens = Some(u.tokens.output);
-                fin.meta.cache_read_tokens = Some(u.tokens.cache_read);
-                fin.meta.cache_write_tokens = Some(u.tokens.cache_write);
-                if fin.check_text().is_err() {
-                    fin.meta.model = None; // an odd model id is not worth losing the run over
-                }
-            }
+            attach_usage(fin, &u.tokens, u.model);
         }
     }
     for event in &events {
@@ -277,14 +276,34 @@ fn emit(source: &str) -> Result<()> {
     Ok(())
 }
 
+/// Put a finished run's token counts and model id on its event.
+fn attach_usage(
+    fin: &mut hindsight_core::Event,
+    tokens: &hindsight_core::pricing::Tokens,
+    model: Option<String>,
+) {
+    if tokens.total() == 0 {
+        return;
+    }
+    fin.meta.model = model;
+    fin.meta.input_tokens = Some(tokens.input);
+    fin.meta.output_tokens = Some(tokens.output);
+    fin.meta.cache_read_tokens = Some(tokens.cache_read);
+    fin.meta.cache_write_tokens = Some(tokens.cache_write);
+    if fin.check_text().is_err() {
+        fin.meta.model = None; // an odd model id is not worth losing the run over
+    }
+}
+
 /// Run by the `post-commit` hook from the repo's top directory.
 fn git_hook() -> Result<()> {
     let cfg = Config::load()?;
     let cwd = std::env::current_dir()?;
     let root = git::repo_root(&cwd).unwrap_or(cwd);
-    // Claude Code's shell sets CLAUDECODE: then the agent made this commit, not you.
-    let by_agent = std::env::var_os("CLAUDECODE").is_some();
-    let mut event = git::commit_event(&root, Utc::now(), by_agent);
+    // Claude Code's shell sets CLAUDECODE and OpenCode's sets OPENCODE: then the agent made
+    // this commit, not you.
+    let agent = git::agent_from_env(|name| std::env::var_os(name).is_some());
+    let mut event = git::commit_event(&root, Utc::now(), agent);
     let db = Db::open(&cfg.db_path())?;
     if let Some(p) = &event.project {
         db.upsert_repo(p, &root.to_string_lossy())?;

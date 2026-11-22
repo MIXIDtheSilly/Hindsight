@@ -77,9 +77,21 @@ pub fn parse_shortstat(s: &str) -> (u32, u32, u32) {
     (files, added, removed)
 }
 
-/// The commit just made in `root`, as an event. `by_agent` marks commits made from inside
-/// Claude Code (its shell sets `CLAUDECODE`), which don't count as a sign you were there.
-pub fn commit_event(root: &Path, now: DateTime<Utc>, by_agent: bool) -> Event {
+/// The agent whose shell this process runs in, if any: Claude Code sets `CLAUDECODE` and
+/// OpenCode sets `OPENCODE`. A commit made there is the agent's, not yours.
+pub fn agent_from_env(is_set: impl Fn(&str) -> bool) -> Option<Source> {
+    if is_set("CLAUDECODE") {
+        Some(Source::ClaudeCode)
+    } else if is_set("OPENCODE") {
+        Some(Source::opencode())
+    } else {
+        None
+    }
+}
+
+/// The commit just made in `root`, as an event. `agent` is the agent that made it (see
+/// [`agent_from_env`]); its commits don't count as a sign you were there.
+pub fn commit_event(root: &Path, now: DateTime<Utc>, agent: Option<Source>) -> Event {
     let (branch, commit) = head(root);
     let stat = run(root, &["show", "--shortstat", "--format=", "HEAD"]).unwrap_or_default();
     let (files, added, removed) = parse_shortstat(&stat);
@@ -95,12 +107,7 @@ pub fn commit_event(root: &Path, now: DateTime<Utc>, by_agent: bool) -> Event {
         lines_removed: Some(removed),
         ..EventMeta::default()
     };
-    let source = if by_agent {
-        Source::ClaudeCode
-    } else {
-        Source::Git
-    };
-    Event::new(now, source, EventKind::Commit)
+    Event::new(now, agent.unwrap_or(Source::Git), EventKind::Commit)
         .with_project(crate::hook::project_from_cwd(&root.to_string_lossy()))
         .with_meta(meta)
 }
@@ -268,6 +275,25 @@ pub fn auto_install_enabled() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_agent_that_owns_the_shell_made_the_commit() {
+        let with = |names: &'static [&'static str]| move |n: &str| names.contains(&n);
+        assert_eq!(agent_from_env(with(&[])), None);
+        assert_eq!(
+            agent_from_env(with(&["CLAUDECODE"])),
+            Some(Source::ClaudeCode)
+        );
+        assert_eq!(
+            agent_from_env(with(&["OPENCODE"])),
+            Some(Source::opencode())
+        );
+        // Claude Code started from inside an OpenCode terminal is still Claude Code.
+        assert_eq!(
+            agent_from_env(with(&["OPENCODE", "CLAUDECODE"])),
+            Some(Source::ClaudeCode)
+        );
+    }
 
     #[test]
     fn shortstat_parses_every_shape() {

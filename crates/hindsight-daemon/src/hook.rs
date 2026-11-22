@@ -6,9 +6,15 @@
 //! `tool_input`, `tool_response`, `tool_use_id` and optionally `duration_ms`; `Stop` adds
 //! `stop_hook_active` and `last_assistant_message`; `SessionStart` adds `source`, `model`.
 //!
+//! The OpenCode plugin (`adapters/opencode`) sends the same payloads, with OpenCode's tool
+//! names and field spellings (`edit` and `oldString`, `patch` and `patchText`), adds
+//! `AgentRunStart` for runs nobody prompted, and puts the run's token counts in `agent_usage`
+//! on `Stop`, since OpenCode keeps no transcript file.
+//!
 //! **Privacy:** the prompt, file paths, file contents and tool output are read only to
 //! compute a length, a line count or a keyed hash. None of them is stored. On `Stop` the
-//! session transcript is read for its token counts and model id only.
+//! session transcript (or the usage the agent reports) is read for its token counts and
+//! model id only.
 //!
 //! Keyed hashes of the lines the agent adds are kept in a local-only table (never
 //! uploaded), so the daemon can later tell how much of the agent's code you kept.
@@ -38,6 +44,33 @@ pub struct HookInput {
     pub duration_ms: Option<u64>,
     // Every hook: where Claude Code keeps the session transcript (read on Stop for tokens).
     pub transcript_path: Option<String>,
+    // Stop, from agents with no transcript to read (the OpenCode plugin): the run's usage.
+    pub agent_usage: Option<ReportedUsage>,
+}
+
+/// Token use an agent counted itself over a run. Numbers and the model id only.
+#[derive(Debug, Default, Deserialize)]
+pub struct ReportedUsage {
+    pub model: Option<String>,
+    #[serde(default)]
+    pub input: u64,
+    #[serde(default)]
+    pub output: u64,
+    #[serde(default)]
+    pub cache_read: u64,
+    #[serde(default)]
+    pub cache_write: u64,
+}
+
+impl ReportedUsage {
+    pub fn tokens(&self) -> Tokens {
+        Tokens {
+            input: self.input,
+            output: self.output,
+            cache_read: self.cache_read,
+            cache_write: self.cache_write,
+        }
+    }
 }
 
 /// Decode raw stdin bytes. Hooks normally send UTF-8, but Windows PowerShell 5.1 can pipe
@@ -98,38 +131,90 @@ pub fn language_from_path(path: &str) -> Option<&'static str> {
     })
 }
 
-fn line_count(s: &str) -> u32 {
-    u32::try_from(s.lines().count()).unwrap_or(u32::MAX)
-}
-
 fn str_field<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str)
 }
 
+/// First of `keys` that holds a string: Claude Code spells its fields `old_string`, OpenCode
+/// `oldString`.
+fn str_any<'a>(v: &'a Value, keys: &[&str]) -> Option<&'a str> {
+    keys.iter().find_map(|k| str_field(v, k))
+}
+
+const NEW_TEXT_KEYS: [&str; 2] = ["new_string", "newString"];
+const OLD_TEXT_KEYS: [&str; 2] = ["old_string", "oldString"];
+
+/// Lines an editing tool call wrote and replaced. `None` where the call doesn't say.
+struct EditedLines<'a> {
+    added: Option<Vec<&'a str>>,
+    removed: Option<Vec<&'a str>>,
+}
+
+/// The added and removed lines of an editing tool call: Claude Code's `Write`, `Edit` and
+/// `MultiEdit`, and OpenCode's `write`, `edit` and `patch`. `None` for any other tool.
+fn edited_lines<'a>(tool: &str, input: &'a Value) -> Option<EditedLines<'a>> {
+    let lines = |s: &'a str| s.lines().collect::<Vec<_>>();
+    match tool.to_ascii_lowercase().as_str() {
+        "write" => Some(EditedLines {
+            added: str_field(input, "content").map(lines),
+            removed: None,
+        }),
+        "edit" => Some(EditedLines {
+            added: str_any(input, &NEW_TEXT_KEYS).map(lines),
+            removed: str_any(input, &OLD_TEXT_KEYS).map(lines),
+        }),
+        "multiedit" => {
+            let edits = input.get("edits").and_then(Value::as_array)?;
+            let (mut added, mut removed) = (Vec::new(), Vec::new());
+            for e in edits {
+                added.extend(str_any(e, &NEW_TEXT_KEYS).map(lines).unwrap_or_default());
+                removed.extend(str_any(e, &OLD_TEXT_KEYS).map(lines).unwrap_or_default());
+            }
+            Some(EditedLines {
+                added: Some(added),
+                removed: Some(removed),
+            })
+        }
+        "patch" => str_field(input, "patchText").map(patch_lines),
+        _ => None,
+    }
+}
+
+/// The lines a `*** Begin Patch` style patch adds (`+`) and removes (`-`). Section headers
+/// (`*** Update File: ...`), hunk markers (`@@`) and context lines are neither.
+fn patch_lines(patch: &str) -> EditedLines<'_> {
+    let (mut added, mut removed) = (Vec::new(), Vec::new());
+    for line in patch.lines().filter(|l| !l.starts_with("***")) {
+        if let Some(l) = line.strip_prefix('+') {
+            added.push(l);
+        } else if let Some(l) = line.strip_prefix('-') {
+            removed.push(l);
+        }
+    }
+    EditedLines {
+        added: Some(added),
+        removed: Some(removed),
+    }
+}
+
+/// The first file a patch adds or updates, to name its language.
+fn patch_first_path(patch: &str) -> Option<&str> {
+    patch.lines().find_map(|l| {
+        let rest = l
+            .strip_prefix("*** Add File")
+            .or_else(|| l.strip_prefix("*** Update File"))?;
+        let path = rest.trim_start_matches(':').trim();
+        (!path.is_empty()).then_some(path)
+    })
+}
+
 /// (added, removed) line counts for an editing tool call, without keeping any text.
 fn edit_lines(tool: &str, input: &Value) -> (Option<u32>, Option<u32>) {
-    match tool {
-        "Write" => (str_field(input, "content").map(line_count), None),
-        "Edit" => (
-            str_field(input, "new_string").map(line_count),
-            str_field(input, "old_string").map(line_count),
-        ),
-        "MultiEdit" => {
-            let edits = input.get("edits").and_then(Value::as_array);
-            match edits {
-                Some(edits) => {
-                    let (mut a, mut r) = (0u32, 0u32);
-                    for e in edits {
-                        a = a.saturating_add(str_field(e, "new_string").map_or(0, line_count));
-                        r = r.saturating_add(str_field(e, "old_string").map_or(0, line_count));
-                    }
-                    (Some(a), Some(r))
-                }
-                None => (None, None),
-            }
-        }
-        _ => (None, None),
-    }
+    let Some(edit) = edited_lines(tool, input) else {
+        return (None, None);
+    };
+    let count = |l: Option<Vec<&str>>| l.map(|l| u32::try_from(l.len()).unwrap_or(u32::MAX));
+    (count(edit.added), count(edit.removed))
 }
 
 /// Shortest trimmed line worth tracking: `}`, `fi` or a blank line says nothing about
@@ -156,36 +241,21 @@ pub fn ai_line_hashes(input: &HookInput, hasher: &Hasher) -> Vec<String> {
     let (Some(tool), Some(ti)) = (input.tool_name.as_deref(), input.tool_input.as_ref()) else {
         return Vec::new();
     };
-    let mut new_text: Vec<&str> = Vec::new();
-    let mut old_text: Vec<&str> = Vec::new();
-    match tool {
-        "Write" => new_text.extend(str_field(ti, "content")),
-        "Edit" => {
-            new_text.extend(str_field(ti, "new_string"));
-            old_text.extend(str_field(ti, "old_string"));
-        }
-        "MultiEdit" => {
-            for e in ti
-                .get("edits")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                new_text.extend(str_field(e, "new_string"));
-                old_text.extend(str_field(e, "old_string"));
-            }
-        }
-        _ => return Vec::new(),
-    }
-    let old: HashSet<&str> = old_text
+    let Some(edit) = edited_lines(tool, ti) else {
+        return Vec::new();
+    };
+    let old: HashSet<&str> = edit
+        .removed
         .iter()
-        .flat_map(|t| t.lines())
+        .flatten()
+        .copied()
         .filter_map(tracked_line)
         .collect();
     let mut seen = HashSet::new();
-    new_text
+    edit.added
         .iter()
-        .flat_map(|t| t.lines())
+        .flatten()
+        .copied()
         .filter_map(tracked_line)
         .filter(|l| !old.contains(l) && seen.insert(*l))
         .map(|l| line_hash(hasher, l))
@@ -344,9 +414,8 @@ pub fn map_hook(
                 ..EventMeta::default()
             };
             if let Some(ti) = &input.tool_input {
-                let path = ["file_path", "notebook_path", "path"]
-                    .iter()
-                    .find_map(|k| str_field(ti, k));
+                let path = str_any(ti, &["file_path", "notebook_path", "path", "filePath"])
+                    .or_else(|| str_field(ti, "patchText").and_then(patch_first_path));
                 if let Some(p) = path {
                     meta.entity_hash = Some(hasher.hash(p));
                     meta.language = language_from_path(p).map(str::to_string);
@@ -356,6 +425,9 @@ pub fn map_hook(
             vec![new_event(EventKind::ToolUsed, meta)]
         }
         Some("Stop") => vec![new_event(EventKind::AgentRunFinished, EventMeta::default())],
+        // From the OpenCode plugin: a run began that nobody prompted (a background task
+        // finished, a queued message). The agent works, but it is no human signal.
+        Some("AgentRunStart") => vec![new_event(EventKind::AgentRunStarted, EventMeta::default())],
         // SessionStart only tells us a session began; it carries no attention signal.
         _ => Vec::new(),
     }
@@ -580,6 +652,161 @@ mod tests {
         assert!(!serde_json::to_string(&events)
             .unwrap()
             .contains("secret stuff"));
+    }
+
+    fn map_opencode(v: Value) -> Vec<Event> {
+        map_hook(&parse(v), Source::opencode(), Utc::now(), &hasher())
+    }
+
+    #[test]
+    fn opencode_edit_counts_lines_and_keeps_no_text() {
+        let events = map_opencode(json!({
+            "session_id": "ses_secret123",
+            "cwd": "/home/me/proj",
+            "hook_event_name": "PostToolUse",
+            "tool_name": "edit",
+            "tool_input": {
+                "path": "/home/me/proj/src/private_module.rs",
+                "oldString": "a\nb",
+                "newString": "a\nb\nlet api_key = \"hunter2\";\nd"
+            }
+        }));
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].source, Source::opencode());
+        let m = &events[0].meta;
+        assert_eq!(m.tool_name.as_deref(), Some("edit"));
+        assert_eq!((m.lines_added, m.lines_removed), (Some(4), Some(2)));
+        assert_eq!(m.language.as_deref(), Some("Rust"));
+        assert!(m.entity_hash.is_some());
+        let json = serde_json::to_string(&events).unwrap();
+        for secret in ["hunter2", "private_module", "src/", "ses_secret123"] {
+            assert!(!json.contains(secret), "{secret}");
+        }
+    }
+
+    #[test]
+    fn opencode_write_and_old_claude_field_names_both_work() {
+        let w = map_opencode(json!({
+            "hook_event_name": "PostToolUse", "tool_name": "write",
+            "tool_input": {"path": "/a.py", "content": "x\ny\nz\n"}
+        }));
+        assert_eq!(w[0].meta.lines_added, Some(3));
+        assert_eq!(w[0].meta.lines_removed, None);
+        // OpenCode 1 called the path `filePath`.
+        let v1 = map_opencode(json!({
+            "hook_event_name": "PostToolUse", "tool_name": "edit",
+            "tool_input": {"filePath": "/a.ts", "oldString": "a", "newString": "b"}
+        }));
+        assert_eq!(v1[0].meta.language.as_deref(), Some("TypeScript"));
+    }
+
+    #[test]
+    fn opencode_edits_leave_hashes_of_the_lines_the_agent_wrote() {
+        let input = parse(json!({
+            "hook_event_name": "PostToolUse",
+            "tool_name": "edit",
+            "tool_input": {
+                "path": "/p/a.rs",
+                "oldString": "fn keep_me_around() {}\n}",
+                "newString": "fn keep_me_around() {}\nlet brand_new_line = 42;\n}"
+            }
+        }));
+        assert_eq!(
+            ai_line_hashes(&input, &hasher()),
+            vec![line_hash(&hasher(), "let brand_new_line = 42;")]
+        );
+    }
+
+    #[test]
+    fn opencode_patch_counts_added_and_removed_lines() {
+        let patch = "*** Begin Patch\n\
+            *** Update File: /p/src/lib.rs\n\
+            @@ fn main\n\
+            \x20context line stays put\n\
+            -let removed_long_line = 1;\n\
+            +let added_long_line = 2;\n\
+            +let kept_long_line = 3;\n\
+            *** Add File: /p/notes.md\n\
+            +# A new note\n\
+            *** End Patch";
+        let call = json!({
+            "hook_event_name": "PostToolUse", "tool_name": "patch",
+            "tool_input": {"patchText": patch}
+        });
+        let events = map_opencode(call.clone());
+        let m = &events[0].meta;
+        assert_eq!((m.lines_added, m.lines_removed), (Some(3), Some(1)));
+        // Named by the first file it touches.
+        assert_eq!(m.language.as_deref(), Some("Rust"));
+        assert!(m.entity_hash.is_some());
+        let json = serde_json::to_string(&events).unwrap();
+        assert!(!json.contains("added_long_line"));
+        assert!(!json.contains("lib.rs"));
+
+        // Headers and hunk markers are no code; the added lines long enough are tracked.
+        let hashes = ai_line_hashes(&parse(call), &hasher());
+        assert_eq!(
+            hashes,
+            vec![
+                line_hash(&hasher(), "let added_long_line = 2;"),
+                line_hash(&hasher(), "let kept_long_line = 3;"),
+                line_hash(&hasher(), "# A new note"),
+            ]
+        );
+    }
+
+    #[test]
+    fn opencode_shell_and_read_calls_have_no_line_counts() {
+        for tool in ["shell", "read", "grep"] {
+            let events = map_opencode(json!({
+                "hook_event_name": "PostToolUse", "tool_name": tool,
+                "tool_input": {"command": "echo sk-secret", "path": "/x/y.rs"}
+            }));
+            assert_eq!(events[0].meta.lines_added, None, "{tool}");
+            assert!(!serde_json::to_string(&events)
+                .unwrap()
+                .contains("sk-secret"));
+            assert!(ai_line_hashes(
+                &parse(json!({"hook_event_name": "PostToolUse", "tool_name": tool,
+                    "tool_input": {"content": "let secret_value = 1;"}})),
+                &hasher()
+            )
+            .is_empty());
+        }
+    }
+
+    #[test]
+    fn a_run_nobody_prompted_is_only_a_run_start() {
+        let events = map_opencode(json!({"hook_event_name": "AgentRunStart", "session_id": "s"}));
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind, EventKind::AgentRunStarted);
+        assert_eq!(events[0].source, Source::opencode());
+    }
+
+    #[test]
+    fn a_stop_can_carry_the_usage_the_agent_counted() {
+        let input = parse(json!({
+            "hook_event_name": "Stop", "session_id": "s",
+            "agent_usage": {"model": "claude-sonnet-5-5", "input": 10, "output": 20,
+                            "cache_read": 300}
+        }));
+        let u = input.agent_usage.as_ref().unwrap();
+        assert_eq!(u.model.as_deref(), Some("claude-sonnet-5-5"));
+        assert_eq!(
+            u.tokens(),
+            Tokens {
+                input: 10,
+                output: 20,
+                cache_read: 300,
+                cache_write: 0
+            }
+        );
+        let events = map_hook(&input, Source::opencode(), Utc::now(), &hasher());
+        assert_eq!(events[0].kind, EventKind::AgentRunFinished);
+        // Plain Claude Code payloads have none.
+        assert!(parse(json!({"hook_event_name": "Stop"}))
+            .agent_usage
+            .is_none());
     }
 
     #[test]
