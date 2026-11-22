@@ -77,12 +77,17 @@ pub fn parse_shortstat(s: &str) -> (u32, u32, u32) {
     (files, added, removed)
 }
 
-/// The agent whose shell this process runs in, if any: Claude Code sets `CLAUDECODE` and
-/// OpenCode sets `OPENCODE`. A commit made there is the agent's, not yours.
+/// The agent whose shell this process runs in, if any: Claude Code sets `CLAUDECODE`, and
+/// OpenCode sets `OPENCODE_SESSION_ID` for its shell tool. A commit made there is the
+/// agent's, not yours.
+///
+/// OpenCode's plain `OPENCODE` is no sign: a terminal you open in OpenCode, or anything
+/// started from it, can inherit that from OpenCode's own environment, and a commit you type
+/// there is yours. Only the agent's command gets the session id.
 pub fn agent_from_env(is_set: impl Fn(&str) -> bool) -> Option<Source> {
     if is_set("CLAUDECODE") {
         Some(Source::ClaudeCode)
-    } else if is_set("OPENCODE") {
+    } else if is_set("OPENCODE_SESSION_ID") {
         Some(Source::opencode())
     } else {
         None
@@ -284,13 +289,20 @@ mod tests {
             agent_from_env(with(&["CLAUDECODE"])),
             Some(Source::ClaudeCode)
         );
+        // OpenCode's shell tool.
         assert_eq!(
-            agent_from_env(with(&["OPENCODE"])),
+            agent_from_env(with(&["OPENCODE", "OPENCODE_SESSION_ID"])),
             Some(Source::opencode())
         );
+        // A terminal you opened in OpenCode: you made the commit.
+        assert_eq!(
+            agent_from_env(with(&["OPENCODE", "OPENCODE_TERMINAL"])),
+            None
+        );
+        assert_eq!(agent_from_env(with(&["OPENCODE"])), None);
         // Claude Code started from inside an OpenCode terminal is still Claude Code.
         assert_eq!(
-            agent_from_env(with(&["OPENCODE", "CLAUDECODE"])),
+            agent_from_env(with(&["OPENCODE", "OPENCODE_TERMINAL", "CLAUDECODE"])),
             Some(Source::ClaudeCode)
         );
     }

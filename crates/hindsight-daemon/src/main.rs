@@ -206,40 +206,39 @@ fn emit(source: &str) -> Result<()> {
 
     // A finished run: add the tokens it used. An agent with no transcript (OpenCode) counts
     // them itself; Claude Code's are read from the session transcript.
-    if let (Some(u), Some(fin)) = (
+    let finished = events
+        .iter_mut()
+        .find(|e| e.kind == EventKind::AgentRunFinished);
+    match (
+        finished,
         &input.agent_usage,
-        events
-            .iter_mut()
-            .find(|e| e.kind == EventKind::AgentRunFinished),
-    ) {
-        attach_usage(fin, &u.tokens(), u.model.clone());
-    } else if let (Some(path), Some(fin)) = (
         input.transcript_path.as_deref(),
-        events
-            .iter_mut()
-            .find(|e| e.kind == EventKind::AgentRunFinished),
     ) {
-        let key = format!(
-            "transcript_offset:{}",
-            fin.meta.session_hash.as_deref().unwrap_or("none")
-        );
-        let stored = db.kv_get(&key)?.and_then(|v| v.parse::<u64>().ok());
-        // First read of this session: count only usage since we started seeing it (its
-        // first event; this Stop itself if there is none). Earlier usage, or history a
-        // resumed session carries over, belongs to no run recorded here.
-        let since = match (stored, fin.meta.session_hash.as_deref()) {
-            (None, Some(s)) => Some(
-                db.first_session_event(s, now - chrono::Duration::days(7))?
-                    .unwrap_or(now),
-            ),
-            (None, None) => Some(now),
-            (Some(_), _) => None,
-        };
-        let offset = stored.unwrap_or(0);
-        if let Ok(u) = hook::transcript_usage(std::path::Path::new(path), offset, since) {
-            db.kv_set(&key, &u.next_offset.to_string())?;
-            attach_usage(fin, &u.tokens, u.model);
+        (Some(fin), Some(u), _) => attach_usage(fin, &u.tokens(), u.model.clone()),
+        (Some(fin), None, Some(path)) => {
+            let key = format!(
+                "transcript_offset:{}",
+                fin.meta.session_hash.as_deref().unwrap_or("none")
+            );
+            let stored = db.kv_get(&key)?.and_then(|v| v.parse::<u64>().ok());
+            // First read of this session: count only usage since we started seeing it (its
+            // first event; this Stop itself if there is none). Earlier usage, or history a
+            // resumed session carries over, belongs to no run recorded here.
+            let since = match (stored, fin.meta.session_hash.as_deref()) {
+                (None, Some(s)) => Some(
+                    db.first_session_event(s, now - chrono::Duration::days(7))?
+                        .unwrap_or(now),
+                ),
+                (None, None) => Some(now),
+                (Some(_), _) => None,
+            };
+            let offset = stored.unwrap_or(0);
+            if let Ok(u) = hook::transcript_usage(std::path::Path::new(path), offset, since) {
+                db.kv_set(&key, &u.next_offset.to_string())?;
+                attach_usage(fin, &u.tokens, u.model);
+            }
         }
+        _ => {}
     }
     for event in &events {
         db.insert_event(event)?;
@@ -300,8 +299,8 @@ fn git_hook() -> Result<()> {
     let cfg = Config::load()?;
     let cwd = std::env::current_dir()?;
     let root = git::repo_root(&cwd).unwrap_or(cwd);
-    // Claude Code's shell sets CLAUDECODE and OpenCode's sets OPENCODE: then the agent made
-    // this commit, not you.
+    // Claude Code's shell sets CLAUDECODE and OpenCode's sets OPENCODE_SESSION_ID: then the
+    // agent made this commit, not you.
     let agent = git::agent_from_env(|name| std::env::var_os(name).is_some());
     let mut event = git::commit_event(&root, Utc::now(), agent);
     let db = Db::open(&cfg.db_path())?;
