@@ -89,13 +89,14 @@ pub struct HookInput {
 /// `CLAUDE_CODE_SESSION_ATTENDED` is `1` in an interactive session and `0` under
 /// `claude -p`, and Claude Code sets it itself whatever the parent environment held, so it
 /// can't be faked from outside. Agent SDK apps (`sdk-ts`, `sdk-py`, such as Zed's Claude
-/// Code agent over ACP) also report `0`, but a person may be typing into them, so those
-/// entrypoints still count. `CLAUDE_CODE_ENTRYPOINT` alone can be inherited from the parent
-/// environment, so it decides only when `ATTENDED` is missing (Claude Code versions before
-/// it), and then only `sdk-cli`, the entrypoint `claude -p` reports, means headless.
+/// Code agent over ACP, and T3 Code, which names itself `t3-code`) also report `0`, but a
+/// person may be typing into them, so those entrypoints still count. `CLAUDE_CODE_ENTRYPOINT`
+/// alone can be inherited from the parent environment, so it decides only when `ATTENDED`
+/// is missing (Claude Code versions before it), and then only `sdk-cli`, the entrypoint
+/// `claude -p` reports, means headless.
 pub fn is_headless(attended: Option<&str>, entrypoint: Option<&str>) -> bool {
     match attended {
-        Some("0") => !matches!(entrypoint, Some("sdk-ts" | "sdk-py")),
+        Some("0") => !matches!(entrypoint, Some("sdk-ts" | "sdk-py" | "t3-code")),
         Some(_) => false,
         None => entrypoint == Some("sdk-cli"),
     }
@@ -745,8 +746,16 @@ pub fn run_ends(u: TranscriptUsage, now: DateTime<Utc>, at_stop: bool) -> RunEnd
     out
 }
 
-/// Prompts Claude Code submits by itself rather than the user typing them. Only the opening
-/// tag is looked at; a prompt with IDE context (`<ide_selection>` ...) is still the user's.
+/// Prompts the agent's host submits by itself rather than the user typing them. Only the
+/// opening tag is looked at; a prompt with IDE context (`<ide_selection>` ...) is still the
+/// user's.
+///
+/// Claude Code feeds some messages in on its own. T3 Code (which runs Codex and Claude Code)
+/// opens every message nobody typed with a line of its own: another thread's agent
+/// (`delegate_task`), a scheduled task, or its CLI and tools, e.g.
+/// `[T3 Code: scheduled task "abc" sent this prompt, not the user typing in this chat.]`.
+/// The whole first line has to match, so typed text can't trip it by accident; faking it
+/// would only lose you the prompt.
 fn is_automated_prompt(prompt: &str) -> bool {
     const TAGS: [&str; 3] = [
         "<task-notification>",
@@ -754,7 +763,18 @@ fn is_automated_prompt(prompt: &str) -> bool {
         "<cross-session-message",
     ];
     let p = prompt.trim_start();
-    TAGS.iter().any(|t| p.starts_with(t))
+    TAGS.iter().any(|t| p.starts_with(t)) || is_t3_sender_note(p)
+}
+
+/// Whether `prompt` opens with T3 Code's note that someone other than the user sent it, or is
+/// T3 Code waking an agent because a task it delegated finished (`Delegated task
+/// node:delegated-task:... [completed]:`, then the result), which carries no note.
+fn is_t3_sender_note(prompt: &str) -> bool {
+    let first = prompt.lines().next().unwrap_or_default().trim_end();
+    let note = first.starts_with("[T3 Code: ")
+        && (first.ends_with(", not the user.]")
+            || first.ends_with(" the user typing in this chat.]"));
+    note || first.starts_with("Delegated task node:")
 }
 
 /// Convert one hook payload into zero or more events.
@@ -1207,6 +1227,38 @@ mod tests {
     }
 
     #[test]
+    fn prompts_t3_code_sends_for_you_are_not_human_signals() {
+        // T3 Code 0.1.13's notes (`withMessageSenderNote`), as Codex and Claude receive them.
+        for note in [
+            r#"[T3 Code: the agent in T3 thread "t1" sent this message, not the user.]"#,
+            r#"[T3 Code: the agent in T3 thread "t1" on linked environment "e1" sent this message, not the user.]"#,
+            r#"[T3 Code: scheduled task "s1" sent this prompt, not the user typing in this chat.]"#,
+            "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]",
+        ] {
+            let prompt = format!("{note}\n\nAdd a function div(a, b) to calc.py.");
+            let events = map(json!({"hook_event_name": "UserPromptSubmit", "prompt": prompt}));
+            let kinds: Vec<_> = events.iter().map(|e| e.kind).collect();
+            assert_eq!(kinds, vec![EventKind::AgentRunStarted], "{note}");
+        }
+        // A delegated task finished: T3 Code wakes the agent that delegated it, with no note.
+        let wake =
+            "Delegated task node:delegated-task:command%3Amcp%3A48ae%3Adelegate-task%3Ac6c7 \
+                    (Add docstring to mul in calc.py) in child thread \
+                    thread:delegated-task:command%3Amcp%3A48ae [completed]:\nAdded a docstring.";
+        let events = map(json!({"hook_event_name": "UserPromptSubmit", "prompt": wake}));
+        assert_eq!(events[0].kind, EventKind::AgentRunStarted);
+        // What you type in T3 Code arrives as is, and counts; so does typed text that only
+        // starts like a note.
+        for prompt in [
+            "Add a function div(a, b) to calc.py.",
+            "[T3 Code: why does this thread say the user?]",
+        ] {
+            let events = map(json!({"hook_event_name": "UserPromptSubmit", "prompt": prompt}));
+            assert_eq!(events[0].kind, EventKind::PromptSubmitted, "{prompt}");
+        }
+    }
+
+    #[test]
     fn headless_sessions_are_told_apart_by_attended_then_entrypoint() {
         // (attended, entrypoint, headless)
         let cases = [
@@ -1220,6 +1272,8 @@ mod tests {
             // Agent SDK apps (Zed over ACP) may have a person typing.
             (Some("0"), Some("sdk-ts"), false),
             (Some("0"), Some("sdk-py"), false),
+            // T3 Code runs Claude through the SDK and names its own entrypoint.
+            (Some("0"), Some("t3-code"), false),
             (Some("true"), None, false),
             (Some(""), Some("sdk-cli"), false),
             // Older Claude Code without ATTENDED: only `claude -p`'s entrypoint is headless.

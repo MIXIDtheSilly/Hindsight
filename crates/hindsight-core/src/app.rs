@@ -16,6 +16,13 @@ const TABLE: &[(&str, &[&str])] = &[
     // The desktop app's window is `Codex.exe`. The CLI's and the editor extension's
     // `codex.exe` have no window, so they're never the focused app.
     ("Codex", &["codex"]),
+    // T3 Code, a desktop client for Codex, Claude and other agents, which can also drive
+    // them on another computer. Its window is `T3 Code (Beta).exe` (product name "T3 Code
+    // (Beta)"); its package is `t3code`.
+    (
+        "T3 Code",
+        &["t3 code", "t3 code (beta)", "t3 code (nightly)", "t3code"],
+    ),
     (
         "VS Code",
         &[
@@ -151,6 +158,8 @@ mod tests {
         assert_eq!(from_name("Visual Studio Code - Insiders"), Some("VS Code"));
         assert_eq!(from_name("Cursor"), Some("Cursor"));
         assert_eq!(from_name("Antigravity IDE.exe"), Some("Antigravity"));
+        assert_eq!(from_name("T3 Code (Beta).exe"), Some("T3 Code"));
+        assert_eq!(from_name("t3code"), Some("T3 Code"));
         assert_eq!(from_name("zed-editor"), Some("Zed"));
         assert_eq!(from_name("WindowsTerminal"), Some(TERMINAL));
         assert_eq!(from_name("org.gnome.Ptyxis"), Some(TERMINAL));

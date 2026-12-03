@@ -75,6 +75,8 @@ Writing a long prompt takes time, and that time is hands-on even if another agen
 
 A prompt only counts if the computer saw keyboard or mouse input in your agent's app within 25 seconds of it, before or after. A script that types into your agent's session while nobody's at the computer earns nothing, and it doesn't open a window of its own either.
 
+The input can be on another of your computers. If you drive an agent on your desktop from your laptop (over SSH, or with [T3 Code](/tools/t3-code)), the desktop records the prompt and the laptop records your typing, and the prompt counts as typed on the laptop. Both computers need Hindsight, signed in to the same account.
+
 ## Reviewing diffs
 
 With the Hindsight extension in VS Code or one of its forks, a diff counts as reviewed when it's been on screen with the window focused for 15 seconds in one go, and you scrolled or clicked in it. The same diff doesn't count twice, but if the agent changes the file, it's a new diff.

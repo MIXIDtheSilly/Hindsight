@@ -63,6 +63,11 @@ pub const DEFAULT_AGENT_APPS: &[&str] = &[
     "claude",
     "opencode",
     "codex",
+    // T3 Code, which runs those agents here or on another computer
+    "t3 code",
+    "t3 code (beta)",
+    "t3 code (nightly)",
+    "t3code",
     // Editors
     "code",
     "code - insiders",

@@ -11,6 +11,7 @@ export default defineMeta({
     "cursor",
     "antigravity",
     "opencode",
+    "t3-code",
     "vscode",
     "zed",
     "other-editors",

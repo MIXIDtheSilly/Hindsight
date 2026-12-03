@@ -1,0 +1,56 @@
+---
+title: T3 Code
+description: How Hindsight counts agents you run through T3 Code, on this computer or driven from another one.
+sidebar:
+  order: 7
+---
+
+T3 Code is a desktop app that runs other agents for you. It doesn't get a connection of its own: the agents it starts
+fire the hooks Hindsight already installed for them, and typing in T3 Code's window counts as being in an agent app.
+
+## Which agents are counted
+
+| Agent in T3 Code | Counted | How |
+| --- | --- | --- |
+| Codex | Yes | T3 Code runs Codex from your own Codex install, so [Codex's hooks](/tools/codex) fire. Trust them in Codex first. |
+| Claude | Yes | T3 Code runs Claude Code through its SDK, which reads `~/.claude/settings.json`, so [Claude Code's hooks](/tools/claude-code) fire. |
+| Cursor, OpenCode, Grok, Kiro, Pi, other ACP agents | Not yet | |
+
+Runs show up under the agent (Codex, Claude Code), not under T3 Code. The time you spend in T3 Code's window shows up
+as T3 Code.
+
+## Prompts T3 Code sends for you
+
+Some prompts aren't yours: a task one agent hands to another (`delegate_task`), the message that wakes it when that task
+is done, a scheduled task, or a message sent with the `t3` command. T3 Code marks these when it passes them to the
+agent, and Hindsight records the agent's run without counting a prompt from you. Workflow steps aren't marked yet, so
+they still count as prompts, but only if you were at a computer, in an agent app, within 25 seconds of one.
+
+## Driving an agent on another computer
+
+T3 Code can run its agents on one computer (say, your desktop) while you type on another (your laptop). The agent's
+hooks run where the agent runs, so the desktop records your prompts and the agent's work, and the laptop records that
+you were there.
+
+Install Hindsight on both, signed in to the same account:
+
+- **On the computer the agents run on**, Hindsight records the prompts, runs, tool calls and tokens.
+- **On the computer you type on**, Hindsight records your keyboard and mouse input in T3 Code's window.
+
+The server puts the two together. A prompt counts when one of your computers saw input in an agent app within 25
+seconds of it ([Writing a prompt counts](/counting/hands-on#writing-a-prompt-counts)). Usually that's the computer the
+prompt was sent on. Here it's the laptop, so the prompt belongs to the laptop: leaving T3 Code there ends the stretch
+of attention it opened, and switching apps on the desktop, where nobody is sitting, doesn't.
+
+If only the desktop has Hindsight, nothing shows you were at a keyboard when you sent the prompts, so they don't
+count. The same goes for driving T3 Code from your phone or a browser.
+
+The same rule covers other ways of driving an agent from another computer, like Claude Code or Codex in an SSH
+session.
+
+## Seeing your own numbers
+
+The desktop app on each computer adds up that computer's events itself until the server's figures arrive. On the
+computer the agents run on, the remote prompts don't count in that local tally, because the typing was on the other
+computer. Your official time, on the dashboard and on every computer once it syncs, comes from the server, which sees
+both.
