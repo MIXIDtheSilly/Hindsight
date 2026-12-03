@@ -328,7 +328,12 @@ fn spawn_daemon(
         .stdout(log.try_clone()?)
         .stderr(log.try_clone()?)
         // Plain text in the log file, no colour codes.
-        .env("NO_COLOR", "1");
+        .env("NO_COLOR", "1")
+        // The daemon outlives the app, so it must not keep the app's working directory: an
+        // AppImage's can be inside its mount at `/tmp/.mount_*`, which goes away when the app
+        // quits, and a daemon still working from there gets stuck. On Windows it would keep
+        // the install folder in use, so it couldn't be removed.
+        .current_dir(data_dir);
     in_background(&mut cmd);
     let mut child = cmd.spawn()?;
     // Collect its exit status if it stops while the app runs (it keeps running after the
