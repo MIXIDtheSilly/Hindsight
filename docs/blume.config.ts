@@ -4,7 +4,7 @@ export default defineConfig({
   title: "Hindsight Docs",
   description:
     "Hindsight counts the time you spend writing code and keeping an eye on your agent, and stops the clock when you walk away.",
-  logo: { image: "/byte.png", text: "Hindsight", href: "https://hindsight.mixidthesilly.dev/" },
+  logo: { image: "/icon.png", text: "Hindsight", href: "https://hindsight.mixidthesilly.dev/" },
   content: { root: "content" },
   github: { owner: "MIXIDtheSilly", repo: "Hindsight", dir: "docs/content" },
   navigation: { sidebar: { display: "group" } },
