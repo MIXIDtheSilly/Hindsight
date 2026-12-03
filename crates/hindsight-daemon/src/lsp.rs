@@ -714,7 +714,12 @@ mod tests {
         let reply = String::from_utf8(out).unwrap();
         assert!(reply.contains("\"positionEncoding\":\"utf-16\""));
         assert!(reply.contains("\"change\":2"));
-        assert_eq!(s.folders, vec!["/home/me/notes".to_string()]);
+        let notes = if cfg!(windows) {
+            r"\home\me\notes"
+        } else {
+            "/home/me/notes"
+        };
+        assert_eq!(s.folders, vec![notes.to_string()]);
 
         let uri = "file:///home/me/notes/todo.md";
         notify(
@@ -750,7 +755,7 @@ mod tests {
         let reports = s.batch.drain();
         assert_eq!(reports.len(), 1);
         assert_eq!((reports[0].typed_chars, reports[0].other_chars), (6, 9));
-        assert_eq!(reports[0].workspace.as_deref(), Some("/home/me/notes"));
+        assert_eq!(reports[0].workspace.as_deref(), Some(notes));
 
         s.store.save(reports);
         assert!(s.store.retry.is_empty());

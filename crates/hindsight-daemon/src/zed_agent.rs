@@ -359,6 +359,7 @@ fn steps(seen: &mut Seen, snap: &Snapshot) -> Vec<Step> {
 
 /// Zed's tools name a file from its project folder's name (`hindsight/src/main.rs`). The
 /// absolute path, as the editor and the other agents report it, so its keyed hash matches.
+/// Zed writes `/` on every platform, so the path is rebuilt with the platform's separator.
 fn absolute(path: &str, folders: &[PathBuf]) -> Option<PathBuf> {
     let p = Path::new(path);
     if p.is_absolute() {
@@ -369,7 +370,7 @@ fn absolute(path: &str, folders: &[PathBuf]) -> Option<PathBuf> {
         .iter()
         .find(|f| f.file_name() == Some(first))
         .and_then(|f| f.parent())
-        .map(|parent| parent.join(p))
+        .map(|parent| parent.join(p).components().collect())
 }
 
 /// A thread's row: everything but its contents.
@@ -757,12 +758,25 @@ mod tests {
         assert!(steps(&mut seen, &s).is_empty());
     }
 
+    /// A path as this platform writes it.
+    fn native(path: &str) -> String {
+        if cfg!(windows) {
+            path.replace('/', "\\")
+        } else {
+            path.to_string()
+        }
+    }
+
     #[test]
     fn tool_paths_become_absolute_from_the_project_folder() {
         let folders = vec![PathBuf::from("/home/me/code/proj")];
         assert_eq!(
             absolute("proj/src/main.rs", &folders),
             Some(PathBuf::from("/home/me/code/proj/src/main.rs"))
+        );
+        assert_eq!(
+            absolute("proj/src/main.rs", &folders).map(|p| p.to_string_lossy().into_owned()),
+            Some(native("/home/me/code/proj/src/main.rs"))
         );
         assert_eq!(absolute("other/src/main.rs", &folders), None);
         assert_eq!(absolute("/abs/x.rs", &folders), None);
@@ -860,7 +874,11 @@ mod tests {
         let hasher = db.hasher().unwrap();
         assert_eq!(
             tool.entity_hash.as_deref(),
-            Some(hasher.hash("/home/me/code/proj/src/lib.rs").as_str())
+            Some(
+                hasher
+                    .hash(&native("/home/me/code/proj/src/lib.rs"))
+                    .as_str()
+            )
         );
         let fin = &events[3].meta;
         assert_eq!(fin.output_tokens, Some(30));
