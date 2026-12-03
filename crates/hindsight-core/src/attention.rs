@@ -8,9 +8,11 @@
 //! it was only a glance: back in the agent app within [`GLANCE_SECS`] (a quick look at the
 //! browser or a message) isn't leaving, and the focus loss is ignored.
 //!
-//! A prompt is only a human signal if its computer recorded keyboard or mouse input in the
-//! agent app within [`PROMPT_INPUT_SECS`] of it: a script typing into the agent's session
-//! while nobody is at the computer earns nothing.
+//! A prompt is only a human signal if one of your computers recorded keyboard or mouse
+//! input in an agent app within [`PROMPT_INPUT_SECS`] of it: a script typing into the
+//! agent's session while nobody is at the computer earns nothing. Usually that's the
+//! prompt's own computer; when you drive an agent on one computer from another (SSH, or a
+//! remote client such as T3 Code), it's the one you typed on.
 //!
 //! # Model
 //! * `W` – union of `[t, min(t + N, next FocusLost after t)]` for every human signal, where
@@ -131,8 +133,8 @@ pub const READ_TOKENS_PER_SEC: u64 = 4;
 /// Reading time after a finished run, however short its output (or if it isn't known).
 pub const MIN_READ_SECS: i64 = 30;
 
-/// A prompt only counts if its computer recorded keyboard or mouse input in the agent app
-/// at most this long before or after it. Presence writes input at most every 15 seconds,
+/// A prompt only counts if one of your computers (normally its own) recorded keyboard or
+/// mouse input in an agent app at most this long before or after it. Presence writes input at most every 15 seconds,
 /// sampled every 5, so the key that sent the prompt shows up within 20 seconds; the rest is
 /// slack for the hook firing a moment after the key.
 pub const PROMPT_INPUT_SECS: i64 = 25;
@@ -148,7 +150,7 @@ pub const GLANCE_SECS: i64 = 15;
 /// credit the same events differently.** The server stores the version (with its configured
 /// windows) and recomputes everyone's stored time when it changes, so no minute stays
 /// credited under rules that no longer apply.
-pub const RULES_VERSION: u32 = 9;
+pub const RULES_VERSION: u32 = 10;
 
 /// How far after `e` credit may count, if `e` is a contribution: `full` (the configured
 /// contribution window), or at most [`QUICK_REPLY_SECS`] for a quick reply. See
@@ -586,32 +588,56 @@ fn analyze(events: &[(Device, &Event)], cfg: &AttentionConfig, now: DateTime<Utc
         times.get(i).copied().unwrap_or(i64::MAX)
     };
 
-    // --- prompts nobody typed: no input on their computer near them ---------------------
+    // --- prompts nobody typed: no input near them ---------------------------------------
     // A script can type into an agent's session (or a terminal multiplexer can) while
     // nobody is at the computer. Such a prompt is no human signal at all, like one handed
     // to a headless agent.
-    let typed = |device: Device, e: &Event| {
+    //
+    // The input may be on another of your devices: an agent on your desktop driven from
+    // your laptop (an SSH session, or a remote client such as T3 Code) records the prompt on
+    // the desktop, where its hooks run, and the typing on the laptop. The prompt is then
+    // the laptop's signal: leaving the app there closes its window. Input on its own
+    // computer is preferred, then the nearest input elsewhere. This lets nothing through
+    // that a single computer doesn't already allow: someone must be at one of your
+    // computers, in an agent app, right then.
+    let typed_on = |device: Device, e: &Event| -> Option<Device> {
         let Some(within) = cfg.prompt_input_within else {
-            return true;
+            return Some(device);
         };
         if e.kind != EventKind::PromptSubmitted {
-            return true;
+            return Some(device);
         }
-        let Some(times) = inputs.get(&device) else {
-            return false;
-        };
         let (t, w) = (e.ts.timestamp_millis(), within.num_milliseconds());
-        let i = times.partition_point(|&u| u < t.saturating_sub(w));
-        times.get(i).is_some_and(|&u| u <= t.saturating_add(w))
+        // Distance from `t` to the nearest input within `w` on `d`, if any.
+        let nearest = |d: Device| {
+            let times = inputs.get(&d)?;
+            let i = times.partition_point(|&u| u < t.saturating_sub(w));
+            times[i..]
+                .iter()
+                .take_while(|&&u| u <= t.saturating_add(w))
+                .map(|&u| (u - t).abs())
+                .min()
+        };
+        if nearest(device).is_some() {
+            return Some(device);
+        }
+        inputs
+            .keys()
+            .filter(|&&d| d != device)
+            .filter_map(|&d| nearest(d).map(|gap| (gap, d)))
+            .min()
+            .map(|(_, d)| d)
     };
+    let typed = |device: Device, e: &Event| typed_on(device, e).is_some();
 
     // --- human signals -> H and W -------------------------------------------------
     let signals: Vec<Signal> = tagged
         .iter()
-        .filter(|&&(d, e)| e.is_human_signal() && typed(d, e))
-        .map(|&(d, e)| {
+        .filter(|&&(_, e)| e.is_human_signal())
+        .filter_map(|&(d, e)| {
+            let d = typed_on(d, e)?;
             let presence = e.kind == EventKind::UserActive;
-            (e.ts.timestamp_millis(), d, &e.project, presence)
+            Some((e.ts.timestamp_millis(), d, &e.project, presence))
         })
         .collect();
 
@@ -2398,16 +2424,63 @@ mod tests {
     }
 
     #[test]
-    fn input_on_another_computer_does_not_vouch_for_a_prompt() {
+    fn input_on_another_computer_vouches_for_a_prompt() {
+        // The agent runs on the PC and you drive it from the laptop (SSH, T3 Code): the
+        // prompt is recorded on the PC, the typing on the laptop.
         let mut events = vec![
             (PC, text(ev(PromptSubmitted, 1_000), 40)),
             (LAPTOP, ev(UserActive, 1_010)),
         ];
-        assert!(breakdown_tagged(&events, &typed_rules()).is_empty());
+        assert_eq!(
+            breakdown_tagged(&events, &typed_rules()),
+            vec![(H, 1_000, 1_010)]
+        );
+        // Input on the prompt's own computer still counts as before.
         events.push((PC, ev(UserActive, 990)));
         assert_eq!(
             breakdown_tagged(&events, &typed_rules()),
             vec![(H, 990, 1_010)]
+        );
+    }
+
+    #[test]
+    fn a_remote_prompt_still_needs_input_within_25_seconds() {
+        let at = |laptop: i64| {
+            let events = [
+                (PC, text(ev(PromptSubmitted, 1_000), 40)),
+                (LAPTOP, ev(UserActive, laptop)),
+            ];
+            breakdown_tagged(&events, &typed_rules())
+        };
+        assert!(!at(1_000 + PROMPT_INPUT_SECS).is_empty());
+        assert!(at(1_000 + PROMPT_INPUT_SECS + 1).is_empty());
+        assert!(at(1_000 - PROMPT_INPUT_SECS - 1).is_empty());
+    }
+
+    #[test]
+    fn a_remote_prompt_belongs_to_the_computer_it_was_typed_on() {
+        // Typed on the laptop for the PC, then you leave the app on the laptop. The window
+        // the prompt opened closes there, as it would for a prompt typed on the laptop.
+        let events = [
+            (LAPTOP, ev(UserActive, 990)),
+            (PC, text(ev(PromptSubmitted, 1_000), 40)),
+            (LAPTOP, ev(FocusLost, 1_010)),
+            (LAPTOP, ev(UserActive, 1_030)),
+        ];
+        assert_eq!(
+            breakdown_tagged(&events, &typed_rules()),
+            vec![(H, 990, 1_000)]
+        );
+        // Leaving an app on the PC, where nobody is, doesn't close it.
+        let events = [
+            (LAPTOP, ev(UserActive, 990)),
+            (PC, text(ev(PromptSubmitted, 1_000), 40)),
+            (PC, ev(FocusLost, 1_010)),
+            (LAPTOP, ev(UserActive, 1_030)),
+        ];
+        assert_eq!(
+            breakdown_tagged(&events, &typed_rules()),
+            vec![(H, 990, 1_030)]
         );
     }
 
