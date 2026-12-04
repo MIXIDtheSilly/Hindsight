@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "docs:dev": "blume dev",
-    "docs:build": "blume build",
-    "docs:website": "blume build && node to-website.mjs",
+    "docs:dev": "node patch-og.mjs && blume dev",
+    "docs:build": "node patch-og.mjs && blume build",
+    "docs:website": "node patch-og.mjs && blume build && node to-website.mjs",
     "docs:doctor": "blume doctor"
   },
   "dependencies": {
