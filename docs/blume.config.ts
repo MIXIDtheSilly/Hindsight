@@ -23,5 +23,7 @@ export default defineConfig({
     socials: { slack: "https://hackclub.com/slack" },
   },
   deployment: { site: "https://hindsight.mixidthesilly.dev", base: "/docs" },
-  seo: { sitemap: true, robots: false, rss: { enabled: false } },
+  // The generated social card only takes an SVG logo; without one it draws an "H" tile.
+  // og-logo.svg wraps the Byte wave PNG (public/icon.png).
+  seo: { sitemap: true, robots: false, rss: { enabled: false }, og: { logo: "/og-logo.svg" } },
 });
