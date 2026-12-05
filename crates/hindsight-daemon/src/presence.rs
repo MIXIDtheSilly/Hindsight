@@ -230,7 +230,7 @@ fn focus_of(window: Window, apps: &[String]) -> Focus {
     }
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(windows)]
 mod os {
     use super::Window;
     use std::time::Duration;
@@ -265,6 +265,14 @@ mod os {
         }
     }
 }
+
+// macOS reads the window server's list itself: see `presence/macos.rs` for why.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod front;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as os;
 
 #[cfg(target_os = "linux")]
 pub(crate) mod linux;

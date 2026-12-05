@@ -40,8 +40,15 @@ tauri-winres = "0.3.7"
 tower = { version = "0.5.3", features = ["util"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-active-win-pos-rs = "0.11.0"
 user-idle = "0.6.0"
+
+[target.'cfg(windows)'.dependencies]
+active-win-pos-rs = "0.11.0"
+
+# macOS asks the window server which window is in front (see src/presence/macos.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10.1"
+core-graphics = "0.25.0"
 
 # Linux presence talks to the desktop directly (all pure Rust, so building the daemon still
 # needs no system libraries): D-Bus for GNOME and KWin, the Wayland idle protocol, X11.
