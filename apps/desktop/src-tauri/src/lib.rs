@@ -5,6 +5,7 @@
 //! An installed app also keeps the daemon running and starts at login (see `supervisor`),
 //! and updates itself in the background (see `updates`).
 
+mod focus;
 mod pictures;
 mod supervisor;
 mod updates;
@@ -324,9 +325,12 @@ fn show_byte(app: &AppHandle, prompt: BytePrompt) {
         position_bottom_right(&w);
     }
     let _ = app.emit_to("byte", "byte:prompt", &prompt);
+    focus::remember();
     let _ = w.show();
-    // Questions and notes need keyboard focus; confirmations must not steal it.
-    let focus = prompt.mode != Mode::Info;
+    // Only a note takes the keyboard: you asked for it, from the tray or the dashboard. A
+    // question or a confirmation turns up while you're busy elsewhere, and must not catch
+    // what you're typing there. Click Byte to answer it.
+    let focus = prompt.mode == Mode::Note;
     if focus {
         let _ = w.set_focus();
     }
@@ -340,6 +344,7 @@ fn hide_byte(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("byte") {
         let _ = w.hide();
     }
+    focus::give_back();
 }
 
 /// macOS: whether the app is in the Dock now. It launches as a regular app, so it starts in.
@@ -1162,6 +1167,7 @@ pub fn run() {
                 }
                 if window.label() == "byte" {
                     window.app_handle().state::<AppState>().set_prompt(None);
+                    focus::give_back();
                 }
             }
         })

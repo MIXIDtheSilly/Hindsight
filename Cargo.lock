@@ -2724,6 +2724,8 @@ dependencies = [
  "gtk-layer-shell",
  "hindsight-core",
  "image",
+ "objc2",
+ "objc2-app-kit",
  "open",
  "reqwest",
  "serde",
