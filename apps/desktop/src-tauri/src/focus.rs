@@ -1,9 +1,9 @@
 //! Giving focus back to the app you were in once Byte goes away (macOS).
 //!
-//! Byte pops up over whatever you're doing. Answering it means clicking it, which makes
-//! Hindsight the active app, and hiding Byte doesn't undo that: you'd be left with no focused
-//! window, or with the dashboard brought to the front. So Byte remembers which app was in front
-//! when it showed and hands focus back to it when it hides. Elsewhere these do nothing.
+//! Byte pops up over whatever you're doing. Taking the keyboard to ask (or you clicking it)
+//! makes Hindsight the active app, and hiding Byte doesn't undo that: you'd be left with no
+//! focused window, or with the dashboard brought to the front. So Byte remembers which app was
+//! in front when it showed and hands focus back to it when it hides. Elsewhere these do nothing.
 
 #[cfg(target_os = "macos")]
 mod imp {
@@ -37,8 +37,9 @@ mod imp {
         let Some(app) = previous().take() else {
             return;
         };
-        // Only if Hindsight has focus, i.e. you clicked Byte. If you never did (a confirmation
-        // that timed out) or have moved on to another app, focus is already where you want it.
+        // Only if Hindsight has focus: Byte took it, or you clicked Byte. If neither (a
+        // confirmation that timed out) or you've moved on to another app, focus is already
+        // where you want it.
         if NSRunningApplication::currentApplication().isActive() {
             let _ = app.activateWithOptions(NSApplicationActivationOptions::empty());
         }

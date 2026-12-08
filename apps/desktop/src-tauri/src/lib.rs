@@ -34,6 +34,15 @@ const LOGIN_NAME: &str = "Hindsight";
 /// Passed when the app starts at login: it goes straight to the tray.
 const AUTOSTART_ARG: &str = "--autostart";
 const POLL_INTERVAL: Duration = Duration::from_secs(20);
+/// A question takes the keyboard so you can just type the answer, but only once you've
+/// stopped typing (and moving the mouse) for this long, so it doesn't catch what you were
+/// typing somewhere else.
+const TYPING_PAUSE: Duration = Duration::from_millis(1500);
+/// How often to look for that pause.
+const PAUSE_CHECK: Duration = Duration::from_millis(250);
+/// How long to wait for one. The answer is due within minutes, so after this the question
+/// shows anyway, without taking the keyboard: click it to answer.
+const PAUSE_WAIT: Duration = Duration::from_secs(30);
 const WINDOW_MARGIN: i32 = 16;
 
 // ---- Byte prompt ------------------------------------------------------------------------
@@ -316,7 +325,14 @@ fn anchor_byte(_w: &WebviewWindow) -> bool {
     false
 }
 
+/// Show Byte. Notes and questions take the keyboard; confirmations must not steal it.
 fn show_byte(app: &AppHandle, prompt: BytePrompt) {
+    let focus = prompt.mode != Mode::Info;
+    present_byte(app, prompt, focus);
+}
+
+/// Show Byte, taking the keyboard if `focus`.
+fn present_byte(app: &AppHandle, prompt: BytePrompt, focus: bool) {
     app.state::<AppState>().set_prompt(Some(prompt.clone()));
     let Some(w) = app.get_webview_window("byte") else {
         return;
@@ -327,10 +343,6 @@ fn show_byte(app: &AppHandle, prompt: BytePrompt) {
     let _ = app.emit_to("byte", "byte:prompt", &prompt);
     focus::remember();
     let _ = w.show();
-    // Only a note takes the keyboard: you asked for it, from the tray or the dashboard. A
-    // question or a confirmation turns up while you're busy elsewhere, and must not catch
-    // what you're typing there. Click Byte to answer it.
-    let focus = prompt.mode == Mode::Note;
     if focus {
         let _ = w.set_focus();
     }
@@ -341,10 +353,46 @@ fn show_byte(app: &AppHandle, prompt: BytePrompt) {
 
 fn hide_byte(app: &AppHandle) {
     app.state::<AppState>().set_prompt(None);
+    // Before hiding: hiding first would hand the keyboard to the dashboard (if it's open),
+    // which could flash to the front before focus goes back.
+    focus::give_back();
     if let Some(w) = app.get_webview_window("byte") {
         let _ = w.hide();
     }
-    focus::give_back();
+}
+
+/// How long since the last key press or mouse move, where the OS can say.
+#[cfg(any(windows, target_os = "macos"))]
+fn idle_time() -> Option<Duration> {
+    let idle = user_idle::UserIdle::get_time().ok()?;
+    Some(Duration::from_millis(
+        u64::try_from(idle.as_milliseconds()).ok()?,
+    ))
+}
+
+/// Linux has no one way to read it (X11, and each Wayland desktop its own), so Byte asks
+/// straight away there, as it always has.
+#[cfg(not(any(windows, target_os = "macos")))]
+fn idle_time() -> Option<Duration> {
+    None
+}
+
+/// Wait until Byte can ask: nothing else is showing (a note being written) and you've paused
+/// for `TYPING_PAUSE`. True if it may take the keyboard; false if you were still busy after
+/// `PAUSE_WAIT`, so it should show without.
+async fn wait_to_ask(app: &AppHandle) -> bool {
+    let start = tokio::time::Instant::now();
+    loop {
+        let free = app.state::<AppState>().prompt().is_none();
+        let paused = idle_time().is_none_or(|idle| idle >= TYPING_PAUSE);
+        if free && paused {
+            return true;
+        }
+        if free && start.elapsed() >= PAUSE_WAIT {
+            return false;
+        }
+        tokio::time::sleep(PAUSE_CHECK).await;
+    }
 }
 
 /// macOS: whether the app is in the Dock now. It launches as a regular app, so it starts in.
@@ -1037,7 +1085,9 @@ fn spawn_poller(app: AppHandle) {
             match get_json::<ByteNextResponse>(&state.client, "/v1/byte/next").await {
                 Ok(ByteNextResponse { question: Some(q) }) => {
                     warned = false;
-                    show_byte(
+                    // Fetching a question counts as asking it, so it is shown either way.
+                    let focus = wait_to_ask(&app).await;
+                    present_byte(
                         &app,
                         BytePrompt {
                             mode: Mode::Question,
@@ -1046,6 +1096,7 @@ fn spawn_poller(app: AppHandle) {
                             mood: q.mood,
                             project: q.project,
                         },
+                        focus,
                     );
                 }
                 Ok(_) => warned = false,
@@ -1160,14 +1211,14 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
+                if window.label() == "byte" {
+                    window.app_handle().state::<AppState>().set_prompt(None);
+                    focus::give_back(); // before hiding, as in `hide_byte`
+                }
                 let _ = window.hide();
                 #[cfg(target_os = "macos")]
                 if window.label() == "main" {
                     set_in_dock(window.app_handle(), false);
-                }
-                if window.label() == "byte" {
-                    window.app_handle().state::<AppState>().set_prompt(None);
-                    focus::give_back();
                 }
             }
         })

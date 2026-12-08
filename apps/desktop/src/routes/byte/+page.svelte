@@ -37,6 +37,14 @@
   let busy = $state(false);
   let field = $state<HTMLInputElement>();
   let dismissTimer: ReturnType<typeof setTimeout> | undefined;
+  /** When the current prompt appeared (`performance.now()`). */
+  let shownAt = 0;
+  /**
+   * Enter does nothing this soon after a prompt appears. A question waits until you pause
+   * typing before it takes the keyboard, but if you pick up again right then (say a short
+   * command and Enter), that Enter must not send the command as your answer.
+   */
+  const ENTER_GRACE_MS = 1000;
 
   const sendLabel = $derived(prompt?.mode === 'note' ? 'Save note' : 'Send note');
   const skipLabel = $derived(prompt?.mode === 'note' ? 'Cancel' : 'Skip');
@@ -45,6 +53,7 @@
     clearTimeout(dismissTimer);
     prompt = p;
     shown += 1;
+    shownAt = performance.now();
     answer = '';
     busy = false;
     if (p.mode === 'info') {
@@ -92,6 +101,7 @@
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
+      if (performance.now() - shownAt < ENTER_GRACE_MS) return;
       void send();
     } else if (e.key === 'Escape') {
       e.preventDefault();
