@@ -39,5 +39,15 @@ tauri-plugin-updater = "2.12.0"
 gtk = "0.18.2"
 gtk-layer-shell = { version = "0.8.2", features = ["v0_6"] }
 
+# Byte waits for you to stop typing before a question takes the keyboard (lib.rs,
+# `idle_time`). Linux has no one way to read idle time, so it's left out there.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+user-idle = "0.6.0"
+
+# Giving focus back to the app you were in once Byte hides (focus.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSRunningApplication", "NSWorkspace"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6.1"
