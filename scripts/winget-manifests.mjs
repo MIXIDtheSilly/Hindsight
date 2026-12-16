@@ -16,7 +16,7 @@ if (!tag || !installer) {
   process.exit(2);
 }
 
-const REPO = 'https://github.com/MIXIDtheSilly/Hindsight';
+const REPO = 'https://github.com/hackclub/Hindsight';
 const ID = 'mixid_mbb.Hindsight';
 const MANIFEST_VERSION = '1.6.0';
 const version = tag.replace(/^v/, '');

@@ -6,7 +6,7 @@ export default defineConfig({
     "Hindsight counts the time you spend writing code and keeping an eye on your agent, and stops the clock when you walk away.",
   logo: { image: "/icon.png", text: "Hindsight", href: "https://hindsight.hackclub.com/" },
   content: { root: "content" },
-  github: { owner: "MIXIDtheSilly", repo: "Hindsight", dir: "docs/content" },
+  github: { owner: "hackclub", repo: "Hindsight", dir: "docs/content" },
   navigation: { sidebar: { display: "group" } },
   theme: {
     accent: { light: "#1a4be0", dark: "#5b84ff" },
@@ -18,7 +18,7 @@ export default defineConfig({
   footer: {
     links: [
       { label: "Website", href: "https://hindsight.hackclub.com/" },
-      { label: "Download", href: "https://github.com/MIXIDtheSilly/Hindsight/releases" },
+      { label: "Download", href: "https://github.com/hackclub/Hindsight/releases" },
     ],
     socials: { slack: "https://hackclub.com/slack" },
   },
