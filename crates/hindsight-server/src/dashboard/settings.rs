@@ -446,7 +446,7 @@ fn app_list(apps: &[AppRow]) -> String {
     format!(
         r#"<section class="ds-st-group" aria-labelledby="st-apps-t"><div class="ds-st-group__head"><h2 id="st-apps-t" class="ds-st-group__title">Your OAuth apps</h2><a class="btn btn--primary btn--sm" href="{APPS}&amp;app=new">New app</a></div>
   {body}
-  <p class="ds-st-aside">How sign-in works, step by step: <a href="https://hindsight.mixidthesilly.dev/docs/developers/api#sign-in-with-hindsight" target="_blank" rel="noopener noreferrer">the OAuth guide</a>.</p>
+  <p class="ds-st-aside">How sign-in works, step by step: <a href="https://hindsight.mixidthesilly.dev/docs/developers/api/oauth" target="_blank" rel="noopener noreferrer">the OAuth guide</a>.</p>
 </section>"#
     )
 }

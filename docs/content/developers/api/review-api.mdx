@@ -1,0 +1,319 @@
+---
+title: Review API
+description: "For programs and reviewers: look people up, read anyone's time, commits and flags, and freeze the time behind a ship in a signed claim."
+sidebar:
+  order: 4
+---
+
+The Review API is how programs like Sidekick check how much time went into a ship. It reads anyone's time, not just your own, so it needs more than a normal key:
+
+- an [API key](/developers/api/api-keys) an admin **promoted** with the review scopes it needs, or
+- an OAuth token from a **verified admin app**.
+
+:::warning[Every read is logged]
+Each read of a person's data is written to a log: which key or app, which endpoint, and the window and projects it asked for. [What reviewers can see](/privacy/reviews).
+:::
+
+All paths start with `/api/review/v1`. [Errors and rate limits](/developers/api#errors) work as everywhere else in the API.
+
+## Check a key
+
+<Badge color="green" shape="pill">GET</Badge> `/api/review/v1/check` <Badge size="sm">any key</Badge>
+
+What the key or token you're sending is, and what it can do. A good first call to make sure a key was promoted.
+
+```bash
+curl https://hindsight.example.com/api/review/v1/check \
+  -H "Authorization: Bearer $HINDSIGHT_KEY"
+```
+
+```json
+{
+  "kind": "api_key",
+  "name": "sidekick-prod",
+  "owner": { "id": "5d0c7a1e-…", "username": "orpheus" },
+  "scopes": ["review:time", "review:timeline", "users:lookup"],
+  "expires_at": null,
+  "owner_held": false,
+  "rate_limit_per_minute": 120
+}
+```
+
+`kind` is `api_key` or `oauth_token`.
+
+## Naming a person
+
+Endpoints about one person take them in the path as `{id}`, which can be any of:
+
+| Form | Example |
+|---|---|
+| Hindsight id | `5d0c7a1e-2f4b-4c8e-9a51-6b3e2d1f0a99` |
+| Hack Club id | `ident!AbC123` |
+| Slack id | `U062UG485EE` |
+| Username | `orpheus` |
+
+Not an email address, because addresses would end up in URLs and logs. To find someone by email, use [lookup](#look-someone-up).
+
+Every answer about a person carries `user_id` and `held`. A held account is read like any other, and comes back with `"held": true`.
+
+## Look someone up
+
+<Badge color="blue" shape="pill">POST</Badge> `/api/review/v1/users/lookup` <Badge size="sm">users:lookup</Badge>
+
+Finds one account. Send exactly one of these in a JSON body:
+
+<ParamField body="email" type="string">The address on their Hack Club account.</ParamField>
+<ParamField body="hca_id" type="string">Their Hack Club id.</ParamField>
+<ParamField body="slack_id" type="string">Their Slack id.</ParamField>
+<ParamField body="username" type="string">Their Hindsight username.</ParamField>
+
+```bash
+curl https://hindsight.example.com/api/review/v1/users/lookup \
+  -H "Authorization: Bearer $HINDSIGHT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"email": "orpheus@example.com"}'
+```
+
+<Expandable title="Example response">
+
+```json
+{
+  "user_id": "5d0c7a1e-2f4b-4c8e-9a51-6b3e2d1f0a99",
+  "held": false,
+  "id": "5d0c7a1e-2f4b-4c8e-9a51-6b3e2d1f0a99",
+  "username": "orpheus",
+  "hca_id": "ident!AbC123",
+  "slack_id": "U062UG485EE",
+  "timezone": "America/New_York",
+  "created_at": "2026-06-02T09:10:44Z",
+  "devices": 2,
+  "tools_seen": ["claude_code", "editor"],
+  "open_flag_count": 0
+}
+```
+
+</Expandable>
+
+`devices` is how many computers are signed in now. `tools_seen` is where events came from in the last 90 days. `open_flag_count` is `null` on a server with no review panel. No match is a `404`.
+
+## Read someone's time
+
+These answer in the same shapes as the [`/api/v1/my` endpoints](/developers/api/your-time), with `user_id` and `held` added, and take the [same query parameters](#query-parameters).
+
+| Method and path | Scope | Returns |
+|---|---|---|
+| `GET /users/{id}/projects` | `review:time` | Every project, all time. [Shape](/developers/api/your-time#list-your-projects) |
+| `GET /users/{id}/time` | `review:time` | Totals and per-project figures for a window. [Shape](/developers/api/your-time#what-a-time-report-holds) |
+| `GET /users/{id}/spans` | `review:timeline` | Runs of credited minutes. [Shape](/developers/api/your-time#list-work-sessions) |
+| `GET /users/{id}/days` | `review:timeline` | Time per day or hour. [Shape](/developers/api/your-time#get-time-per-day) |
+
+```bash
+curl -G https://hindsight.example.com/api/review/v1/users/orpheus/time \
+  -H "Authorization: Bearer $HINDSIGHT_KEY" \
+  -d start=2026-11-01 -d end=2026-11-30 -d projects=hindsight
+```
+
+### Query parameters
+
+| Parameter | Used by | Meaning |
+|---|---|---|
+| `start`, `end` | every window | RFC 3339 (`2026-11-30T14:00:00Z`) or a day (`2026-11-30`). A bare `end` day includes that day. A window is at most 366 days. |
+| `projects` | `time`, `days` | Comma-separated names, up to 50, each up to 100 characters. Matched ignoring case. |
+| `project` | `spans`, `commits` | One project name. |
+| `granularity` | `days` | `day` (default) or `hour`. |
+| `tz` | `days` | An IANA zone like `Europe/Berlin`. Default `UTC`. |
+
+Without `start`, `time` looks back 366 days, and `spans`, `days` and `commits` look back 7.
+
+:::tip[Wait for final]
+A `time` answer has `"final": true` once every one of the person's devices has uploaded past the end of the window, so nothing can change it any more. Approve ships against final figures, and [cache them](/developers/api/your-time#caching).
+:::
+
+## Commits
+
+<Badge color="green" shape="pill">GET</Badge> `/api/review/v1/users/{id}/commits` <Badge size="sm">review:timeline</Badge>
+
+Commit markers in a window: when, which project and branch, the short hash, files and lines changed, lines typed by hand, and whether an agent made it. Never a message or a diff. Takes `start`, `end` and `project`.
+
+<Expandable title="Example response">
+
+```json
+{
+  "user_id": "5d0c7a1e-2f4b-4c8e-9a51-6b3e2d1f0a99",
+  "held": false,
+  "start": "2026-12-09T15:04:00Z",
+  "end": "2026-12-16T15:04:00Z",
+  "commits": [
+    {
+      "time": "2026-12-16T14:31:07Z",
+      "project": "hindsight",
+      "branch": "main",
+      "hash": "45bc012",
+      "files_changed": 4,
+      "lines_added": 112,
+      "lines_removed": 18,
+      "lines_typed": 64,
+      "by_agent": false
+    }
+  ]
+}
+```
+
+</Expandable>
+
+## Flags
+
+<Badge color="green" shape="pill">GET</Badge> `/api/review/v1/users/{id}/flags` <Badge size="sm">review:flags</Badge>
+
+How many flags an account has, open and resolved, by category. Never the checks behind them.
+
+```json
+{
+  "user_id": "5d0c7a1e-2f4b-4c8e-9a51-6b3e2d1f0a99",
+  "held": false,
+  "open": {},
+  "resolved": {}
+}
+```
+
+The keys of `open` and `resolved` are flag kinds, and the values are how many of each. Empty maps mean no flags.
+
+## Event timeline
+
+<Badge color="green" shape="pill">GET</Badge> `/api/review/v1/users/{id}/timeline` <Badge size="sm">review:events</Badge>
+
+One UTC day of events, for the fraud team. Each event says what happened and how much (a prompt's length, lines added, the app in focus) but never any text: no prompts, notes, file names or hashes.
+
+<ParamField query="date" type="string" required>
+  The UTC day, as `YYYY-MM-DD`.
+</ParamField>
+
+<ParamField query="limit" type="integer" default={500}>
+  1 to 2000 events.
+</ParamField>
+
+<ParamField query="offset" type="integer" default={0}>
+  Skip this many. Keep paging while `has_more` is `true`.
+</ParamField>
+
+<Expandable title="Example response">
+
+```json
+{
+  "user_id": "5d0c7a1e-2f4b-4c8e-9a51-6b3e2d1f0a99",
+  "held": false,
+  "date": "2026-11-30",
+  "limit": 500,
+  "offset": 0,
+  "has_more": false,
+  "events": [
+    {
+      "id": "9b1f…",
+      "time": "2026-11-30T14:02:11Z",
+      "type": "prompt_submitted",
+      "tool": "claude_code",
+      "agent": true,
+      "app": "Terminal",
+      "project": "hindsight",
+      "text_len": 214
+    }
+  ]
+}
+```
+
+</Expandable>
+
+## Claims
+
+A claim freezes the time behind a ship and signs it, so your program keeps proof of what the time was when it approved, even if it's worked out differently later. Claims need `review:claims`.
+
+### Create a claim
+
+<Badge color="blue" shape="pill">POST</Badge> `/api/review/v1/claims` <Badge size="sm">review:claims</Badge>
+
+<ParamField body="user" type="string" required>
+  The person, in any of the [forms above](#naming-a-person).
+</ParamField>
+
+<ParamField body="projects" type="string[]" required>
+  The projects the ship covers.
+</ParamField>
+
+<ParamField body="start" type="string" required>
+  Start of the window, as RFC 3339 or a day.
+</ParamField>
+
+<ParamField body="end" type="string" required>
+  End of the window. A bare day includes that day.
+</ParamField>
+
+<ParamField body="external_ref" type="string">
+  Your own id for the ship, up to 200 characters. A second claim with the same one for the same person is a `409`, so retrying is safe.
+</ParamField>
+
+<ParamField body="hours_claimed" type="number">
+  What the person said they spent, 0 to 10000. Kept in the claim next to the real figures.
+</ParamField>
+
+```bash
+curl https://hindsight.example.com/api/review/v1/claims \
+  -H "Authorization: Bearer $HINDSIGHT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "user": "orpheus",
+    "external_ref": "ship-1234",
+    "projects": ["hindsight"],
+    "start": "2026-11-01",
+    "end": "2026-11-30",
+    "hours_claimed": 24.5
+  }'
+```
+
+The answer is `201 Created` with:
+
+<ResponseField name="id" type="string">The claim's id.</ResponseField>
+<ResponseField name="claim" type="object">
+  What was signed: the person, projects and window, `hours_claimed`, the `totals` worked out right now, the `rules_version`, the heads of the person's upload chains, and who made the claim and when.
+</ResponseField>
+<ResponseField name="payload" type="string">The exact bytes that were signed: `claim` as JSON with keys sorted and no spaces.</ResponseField>
+<ResponseField name="signature" type="string">An ed25519 signature over `payload`, in base64.</ResponseField>
+<ResponseField name="public_key_url" type="string">Where to get the key that verifies it.</ResponseField>
+
+### Read a claim back
+
+<Badge color="green" shape="pill">GET</Badge> `/api/review/v1/claims/{id}` <Badge size="sm">review:claims</Badge>
+
+The same answer, plus `still_matches`: whether working the time out again today gives the same figures. If it's `false`, the figures changed since the claim was made, for example because of a late upload.
+
+### Verify a signature
+
+The public key is at `GET /.well-known/hindsight-claims.pub`, as a PEM (SubjectPublicKeyInfo) file that most libraries read directly. Verify the signature over the `payload` string exactly as you got it, not over `claim` turned back into JSON.
+
+<CodeGroup>
+
+```js Node.js
+import { createPublicKey, verify } from "node:crypto";
+
+const pem = await fetch("https://hindsight.example.com/.well-known/hindsight-claims.pub")
+  .then((r) => r.text());
+
+const ok = verify(
+  null,
+  Buffer.from(claim.payload),
+  createPublicKey(pem),
+  Buffer.from(claim.signature, "base64"),
+);
+```
+
+```python Python
+import base64, requests
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
+pem = requests.get("https://hindsight.example.com/.well-known/hindsight-claims.pub").content
+key = load_pem_public_key(pem)
+
+# Raises InvalidSignature if it doesn't match.
+key.verify(base64.b64decode(claim["signature"]), claim["payload"].encode())
+```
+
+</CodeGroup>

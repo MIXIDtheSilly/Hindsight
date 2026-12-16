@@ -1,0 +1,118 @@
+---
+title: API keys
+description: "Make, list and revoke API keys, and what each scope lets a key read."
+sidebar:
+  order: 2
+---
+
+An API key lets a script read your Hindsight data without signing in. It looks like `hsk_` followed by 64 hex characters, and goes in the `Authorization` header as a bearer token.
+
+## Make a key
+
+<Steps>
+  <Step title="Open Settings">
+    On the website, open **Settings**, then the **API keys** tab.
+  </Step>
+  <Step title="Name it">
+    Press **New key**, give it a name you'll recognise later (like `menu-bar-widget`), and pick when it expires.
+  </Step>
+  <Step title="Copy it">
+    The key is shown once. Put it somewhere safe, like an environment variable or your password manager.
+  </Step>
+</Steps>
+
+:::warning[Treat a key like a password]
+Anyone with your key can read your time. Don't commit it to a repository or put it in code that runs in a browser. If one leaks, revoke it in Settings: it stops working at once.
+:::
+
+### Limits
+
+- Up to **20 keys** at once, each with its own name of up to 64 characters.
+- A key expires after 1 to 3650 days, or never.
+- A key can't make or revoke keys. That takes the website session.
+
+## Scopes
+
+A key you make gets `self:read`, which is all an owner can give. It reads your own data through [`/api/v1/my`](/developers/api/your-time).
+
+The other scopes are for the [Review API](/developers/api/review-api). An admin adds them by promoting a key in the review panel, usually for a program that checks people's ships.
+
+| Scope | Lets the key | Who gives it |
+|---|---|---|
+| `self:read` | Read your own projects, time, spans and days (`/api/v1/my/*`). | <Badge color="green" size="sm">You</Badge> |
+| `users:lookup` | Find any account by email, Hack Club id, Slack id or username. | <Badge color="orange" size="sm">Admin</Badge> |
+| `review:time` | Read anyone's projects and credited time. | <Badge color="orange" size="sm">Admin</Badge> |
+| `review:timeline` | Read anyone's spans, per-day and per-hour time, and commit markers. | <Badge color="orange" size="sm">Admin</Badge> |
+| `review:flags` | See whether an account is held and how many flags it has by category. | <Badge color="orange" size="sm">Admin</Badge> |
+| `review:claims` | Freeze a ship's time into a signed claim, and read claims back. | <Badge color="orange" size="sm">Admin</Badge> |
+| `review:events` | Read anyone's event-level timeline, without any text. | <Badge color="orange" size="sm">Admin</Badge> |
+
+:::note[Holds pause elevated scopes]
+While a key's owner is on hold, its elevated scopes stop working and calls that need them get a `403`. The key keeps `self:read`, and comes back to full strength when the hold ends.
+:::
+
+## Manage keys from code
+
+The **API keys** tab is built on these endpoints. They take the website's session cookie, not a key, so they're mostly useful if you're building on the website itself.
+
+### List your keys
+
+<Badge color="green" shape="pill">GET</Badge> `/api/v1/api-keys`
+
+Your keys that still work, newest first. A key shows as a preview (its first and last four characters), never in full.
+
+<Expandable title="Example response">
+
+```json
+[
+  {
+    "id": "0b6f6b3e-6c1e-4d0e-9a59-0d6a2c1f3b27",
+    "name": "menu-bar-widget",
+    "token_preview": "hsk_3fa1…9c0e",
+    "scopes": ["self:read"],
+    "promoted_at": null,
+    "expires_at": "2027-03-16T15:04:00Z",
+    "last_used_at": "2026-12-16T14:58:12Z",
+    "created_at": "2026-12-16T15:04:00Z"
+  }
+]
+```
+
+</Expandable>
+
+### Create a key
+
+<Badge color="blue" shape="pill">POST</Badge> `/api/v1/api-keys`
+
+<ParamField body="name" type="string" required>
+  Up to 64 characters, and different from your other keys' names.
+</ParamField>
+
+<ParamField body="expires_in_days" type="integer">
+  1 to 3650. Leave it out for a key that never expires.
+</ParamField>
+
+<ParamField body="scopes" type="string[]" default='["self:read"]'>
+  Only `self:read` is accepted from an owner.
+</ParamField>
+
+The answer holds the new key's details in `key` (as in the list), and the key itself in `token`. That's the only time you'll see it.
+
+```json
+{
+  "key": {
+    "id": "0b6f6b3e-6c1e-4d0e-9a59-0d6a2c1f3b27",
+    "name": "menu-bar-widget",
+    "token_preview": "hsk_3fa1…9c0e",
+    "scopes": ["self:read"],
+    "...": "as in the list"
+  },
+  "token": "hsk_3fa1…9c0e"
+}
+```
+
+### Revoke a key
+
+<Badge color="red" shape="pill">DELETE</Badge> `/api/v1/api-keys/{id}`
+
+Stops the key working straight away. Answers `204 No Content`.

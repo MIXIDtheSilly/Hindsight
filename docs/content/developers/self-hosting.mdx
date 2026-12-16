@@ -86,7 +86,7 @@ The server reads these from the environment. It also loads a `.env` file if it f
 | `ADMIN_HCA_IDS` | empty | Comma-separated Hack Club ids that get an Admin link in the dashboard's sidebar. The admin panel keeps its own list. This only decides who sees the link. |
 | `ADMIN_URL` | `/admin` | Where that link goes. |
 | `ADMIN_UPSTREAM` | unset | A private admin panel to serve at `/admin` on this server's address, such as `http://secrets:8090`. Plain `http://`, a host and port only, no path. Anything else stops the server from starting, so a typo can't send admins' cookies somewhere odd. Unset, `/admin` is a 404. |
-| `CLAIM_SIGNING_KEY` | derived from `SESSION_SECRET` | 64 hex characters, an ed25519 seed. Signs [claims](/developers/api#claims). Set it and changing `SESSION_SECRET` no longer changes the signing key. |
+| `CLAIM_SIGNING_KEY` | derived from `SESSION_SECRET` | 64 hex characters, an ed25519 seed. Signs [claims](/developers/api/review-api#claims). Set it and changing `SESSION_SECRET` no longer changes the signing key. |
 | `SLACK_BOT_TOKEN` | unset | See [the Slack bot](#the-slack-bot). Starts with `xoxb-`. |
 | `SLACK_CHANNELS` | unset | Comma-separated channel ids. Set both Slack variables or neither. |
 | `OBJECT_STORE_BUCKET` | unset | Read but not used yet. |

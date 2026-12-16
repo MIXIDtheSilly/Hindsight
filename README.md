@@ -46,8 +46,8 @@ recorded, what gets uploaded and who can see it.
 - [Development](https://hindsight.mixidthesilly.dev/docs/developers/run-locally): running the server, daemon and app locally
 - [Contributing](CONTRIBUTING.md)
 - [Self-hosting](https://hindsight.mixidthesilly.dev/docs/developers/self-hosting)
-- [Review API](https://hindsight.mixidthesilly.dev/docs/developers/api#the-review-api): for YSWS programs and review tools reading tracked time
-- [Sign in with Hindsight](https://hindsight.mixidthesilly.dev/docs/developers/api#sign-in-with-hindsight): OAuth for program sites
+- [Review API](https://hindsight.mixidthesilly.dev/docs/developers/api/review-api): for YSWS programs and review tools reading tracked time
+- [Sign in with Hindsight](https://hindsight.mixidthesilly.dev/docs/developers/api/oauth): OAuth for program sites
 
 ## License
 

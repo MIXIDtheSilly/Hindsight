@@ -1,0 +1,325 @@
+---
+title: Sign in with Hindsight
+description: "Let people connect their Hindsight account to your app with OAuth 2.0 and PKCE, then read the projects and time they allowed."
+sidebar:
+  label: Sign in with Hindsight
+  order: 3
+---
+
+Hindsight is an OAuth 2.0 provider. Your app sends a person to Hindsight, they approve what it may read, and your app gets a token for their account. It works like Hackatime's sign-in, so a program site can read the projects someone picks without asking for an API key.
+
+:::tip[See it working first]
+[`examples/oauth-demo`](https://github.com/MIXIDtheSilly/Hindsight/tree/main/examples/oauth-demo) is a whole app in one file with no dependencies. Run `node examples/oauth-demo/server.mjs`, and it walks you through the flow below and logs every request it makes.
+:::
+
+## How it works
+
+Hindsight uses the authorization code flow, with PKCE.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as Person
+  participant A as Your app
+  participant H as Hindsight
+  P->>A: Clicks "Sign in with Hindsight"
+  A->>H: Redirect to /oauth/authorize
+  H->>P: Consent page
+  P->>H: Allow
+  H->>A: Redirect to your callback with ?code
+  A->>H: POST /oauth/token (code + verifier)
+  H->>A: Access and refresh tokens
+  A->>H: GET /api/v1/my/time (Bearer token)
+```
+
+| | |
+|---|---|
+| **Authorize URL** | `https://hindsight.mixidthesilly.dev/oauth/authorize` |
+| **Token URL** | `https://hindsight.mixidthesilly.dev/oauth/token` |
+| **Discovery** | `https://hindsight.mixidthesilly.dev/.well-known/oauth-authorization-server` |
+| **Grant types** | `authorization_code`, `refresh_token` |
+| **PKCE** | `S256`. Required for public apps |
+
+Most OAuth libraries only need the discovery URL to configure themselves.
+
+## Register your app
+
+On the website, open **Settings**, then the **OAuth apps** tab, and press **New app**.
+
+<ParamField body="name" type="string" required>
+  Shown to people on the consent page. Up to 64 characters.
+</ParamField>
+
+<ParamField body="redirect URIs" type="string[]" required>
+  Where Hindsight may send people back to, 1 to 10 of them. Each must be `https://`, or `http://` on `localhost`, `127.0.0.1` or `[::1]` while you develop. No fragment, at most 512 characters. The match is exact, so `/callback` and `/callback/` are different URIs.
+</ParamField>
+
+<ParamField body="type" type="string" default="confidential">
+  **Confidential** apps run on a server and get a client secret. **Public** apps run in a browser or on a phone, where a secret can't be kept, so they get none and must use PKCE.
+</ParamField>
+
+<ParamField body="homepage, logo" type="string">
+  Optional. A homepage URL, and a logo URL or picture of up to 256 KiB, shown on the consent page.
+</ParamField>
+
+You get a **client id** (`hsc_…`) and, for a confidential app, a **client secret** (`hss_…`). The secret is shown once; you can make a new one from the same tab, which retires the old one. You can have 10 apps.
+
+## Scopes
+
+Ask for the least you need. The person sees each scope on the consent page, in these words:
+
+| Scope | On the consent page | Unlocks |
+|---|---|---|
+| `profile` | Your username, display name and picture | [`/oauth/userinfo`](#get-the-person) |
+| `email` | The one on your Hack Club account | `email` in [`/oauth/userinfo`](#get-the-person) |
+| `projects:read` | Their names and the total time on each | [`/api/v1/my/projects`](/developers/api/your-time#list-your-projects) |
+| `time:read` | Work sessions and time per day | [`/api/v1/my/time`, `spans` and `days`](/developers/api/your-time#get-your-time) |
+
+Scopes go in the authorize URL separated by spaces (`%20`). Leave `scope` out and you get `profile`.
+
+<Expandable title="The admin scope">
+  There's one more scope, `admin`, shown as "As a Hack Club reviewer: anyone's projects, time and commits". It isn't for apps people make. An admin can add it to a confidential app after verifying it, and the app's tokens then get the [Review API](/developers/api/review-api) scopes the admin chose.
+</Expandable>
+
+## Build the flow
+
+<Steps titleSize="h3">
+  <Step title="Make a verifier and a state">
+    Before sending someone off, make two random strings and keep them in their session.
+
+    The **code verifier** is 43 to 128 random characters. Its **code challenge** is the base64url SHA-256 of the verifier, with no padding. Only the challenge goes to Hindsight now; the verifier comes later, to prove the code is yours.
+
+    The **state** is checked when they come back, so nobody can slip their own code into your callback.
+
+    <CodeGroup>
+
+    ```js Node.js
+    import { randomBytes, createHash } from "node:crypto";
+
+    const b64url = (buf) => buf.toString("base64url");
+    const verifier = b64url(randomBytes(32));
+    const challenge = b64url(createHash("sha256").update(verifier).digest());
+    const state = b64url(randomBytes(16));
+    ```
+
+    ```python Python
+    import base64, hashlib, secrets
+
+    verifier = secrets.token_urlsafe(32)
+    challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode()).digest()
+    ).rstrip(b"=").decode()
+    state = secrets.token_urlsafe(16)
+    ```
+
+    </CodeGroup>
+
+    PKCE is required for public apps. For confidential apps it's optional, but recommended. If you send a challenge, the method must be `S256`.
+  </Step>
+
+  <Step title="Send the person to Hindsight">
+    Redirect them to `/oauth/authorize`:
+
+    ```text
+    https://hindsight.mixidthesilly.dev/oauth/authorize
+      ?response_type=code
+      &client_id=hsc_...
+      &redirect_uri=https://app.example.com/callback
+      &scope=profile%20projects:read
+      &state=...
+      &code_challenge=...
+      &code_challenge_method=S256
+    ```
+
+    Hindsight asks them to sign in if they aren't, then shows the consent page. If they already allowed your app these scopes, it skips straight back to you.
+
+    :::tip[Preview the consent page]
+    Add `&test=1` to the URL to see exactly what people will see and what your app would get. Nothing is granted, and nothing is sent to your app.
+    :::
+  </Step>
+
+  <Step title="Handle the callback">
+    When they allow it, they come back to your redirect URI with a `code` and your `state`:
+
+    ```text
+    https://app.example.com/callback?code=...&state=...
+    ```
+
+    Check that `state` is the one you stored. If they pressed **Deny** or something was wrong with the request, you get `error` and `error_description` instead of `code`, such as `error=access_denied`.
+
+    :::warning[Use the code fast]
+    A code lasts **60 seconds** and works once.
+    :::
+  </Step>
+
+  <Step title="Trade the code for tokens">
+    From your server, post the code to `/oauth/token`, along with the verifier from step 1.
+
+    <CodeGroup>
+
+    ```bash cURL
+    curl https://hindsight.mixidthesilly.dev/oauth/token \
+      -u "hsc_...:hss_..." \
+      -d grant_type=authorization_code \
+      -d code=... \
+      -d redirect_uri=https://app.example.com/callback \
+      -d code_verifier=...
+    ```
+
+    ```js Node.js
+    const res = await fetch("https://hindsight.mixidthesilly.dev/oauth/token", {
+      method: "POST",
+      headers: {
+        Authorization: "Basic " + Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString("base64"),
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: "https://app.example.com/callback",
+        code_verifier: verifier,
+      }),
+    });
+    const tokens = await res.json();
+    ```
+
+    ```python Python
+    import requests
+
+    tokens = requests.post(
+        "https://hindsight.mixidthesilly.dev/oauth/token",
+        auth=(CLIENT_ID, CLIENT_SECRET),
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": "https://app.example.com/callback",
+            "code_verifier": verifier,
+        },
+    ).json()
+    ```
+
+    </CodeGroup>
+
+    A confidential app proves who it is with HTTP Basic (as above), or with `client_id` and `client_secret` in the form. A public app sends only `client_id`.
+
+    ```json
+    {
+      "access_token": "hso_...",
+      "token_type": "Bearer",
+      "expires_in": 3600,
+      "refresh_token": "hsr_...",
+      "scope": "profile projects:read"
+    }
+    ```
+  </Step>
+
+  <Step title="Call the API">
+    Send the access token as a bearer token to any endpoint its scopes allow:
+
+    ```bash
+    curl https://hindsight.mixidthesilly.dev/api/v1/my/projects \
+      -H "Authorization: Bearer hso_..."
+    ```
+
+    A scope the person didn't allow gets a `403`.
+  </Step>
+</Steps>
+
+## Tokens
+
+| Token | Prefix | Lasts |
+|---|---|---|
+| Authorization code | | 60 seconds, once |
+| Access token | `hso_` | 1 hour |
+| Refresh token | `hsr_` | 90 days |
+
+### Refresh an access token
+
+When an access token runs out, post the refresh token to `/oauth/token`, authenticating the same way as before:
+
+```bash
+curl https://hindsight.mixidthesilly.dev/oauth/token \
+  -u "hsc_...:hss_..." \
+  -d grant_type=refresh_token \
+  -d refresh_token=hsr_...
+```
+
+You get a new access token **and a new refresh token**. Store the new refresh token and throw the old one away. You can also pass `scope` to ask for fewer scopes than the person allowed, never more.
+
+:::danger[Refresh tokens work once]
+If an old refresh token is ever used again, Hindsight assumes someone copied it and revokes every token in that chain. The person has to sign in to your app again. If you refresh from several workers at once, make sure only one of them does it.
+:::
+
+### Revoke a token
+
+Post a token to `/oauth/revoke` when someone signs out of your app. It revokes that token and every token it led to. Authenticate as for `/oauth/token`.
+
+```bash
+curl https://hindsight.mixidthesilly.dev/oauth/revoke \
+  -u "hsc_...:hss_..." \
+  -d token=hsr_...
+```
+
+It always answers `200`, whether or not the token was known. People can also disconnect your app themselves, in Settings on the website.
+
+## Get the person
+
+<Badge color="green" shape="pill">GET</Badge> `/oauth/userinfo`
+
+Who the token belongs to. Needs `profile` or `email`.
+
+```bash
+curl https://hindsight.mixidthesilly.dev/oauth/userinfo \
+  -H "Authorization: Bearer hso_..."
+```
+
+```json
+{
+  "sub": "5d0c7a1e-2f4b-4c8e-9a51-6b3e2d1f0a99",
+  "id": "5d0c7a1e-2f4b-4c8e-9a51-6b3e2d1f0a99",
+  "username": "orpheus",
+  "preferred_username": "orpheus",
+  "name": "Orpheus",
+  "picture": "https://...",
+  "email": "orpheus@example.com"
+}
+```
+
+<ResponseField name="sub" type="string" required>
+  The person's Hindsight id. Always there, and never changes: use it as the key for the account in your database.
+</ResponseField>
+
+<ResponseField name="id, username, preferred_username, name, picture" type="string">
+  With `profile`. `name` falls back to the username when there's no display name. `picture` can be `null`.
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  With `email`. The address on their Hack Club account.
+</ResponseField>
+
+## Errors
+
+The token and revoke endpoints answer errors the OAuth way:
+
+```json
+{ "error": "invalid_grant", "error_description": "the code is unknown or was already used" }
+```
+
+| `error` | Status | Usually means |
+|---|---|---|
+| `invalid_client` | 401 | Unknown client id, or a wrong or missing secret. |
+| `invalid_grant` | 400 | The code or refresh token is expired, used, revoked, or for another app or redirect URI, or the PKCE verifier doesn't match. |
+| `invalid_request` | 400 | A required field is missing. |
+| `invalid_scope` | 400 | A scope that doesn't exist, or more than was granted. |
+| `unsupported_grant_type` | 400 | `grant_type` isn't `authorization_code` or `refresh_token`. |
+
+Problems with the authorize request come back to your redirect URI as `error` and `error_description` (`invalid_scope`, `invalid_request`, `unsupported_response_type`, `access_denied`). An unknown `client_id` or an unregistered `redirect_uri` can't be sent back safely, so Hindsight shows the person an error page instead.
+
+## Endpoint reference
+
+| Method and path | What it does |
+|---|---|
+| `GET /oauth/authorize` | The consent page. `POST` to the same path is the person's answer. |
+| `POST /oauth/token` | Trades a code or a refresh token for tokens. |
+| `POST /oauth/revoke` | Revokes a token and everything it led to ([RFC 7009](https://www.rfc-editor.org/rfc/rfc7009)). |
+| `GET /oauth/userinfo` | The person behind a token. |
+| `GET /.well-known/oauth-authorization-server` | Server metadata ([RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)), for libraries that discover endpoints. |
