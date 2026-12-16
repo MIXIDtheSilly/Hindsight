@@ -176,7 +176,7 @@
   async function download() {
     downloadError = null;
     if (preview) {
-      window.open('https://github.com/MIXIDtheSilly/Hindsight/releases', '_blank', 'noopener');
+      window.open('https://github.com/hackclub/Hindsight/releases', '_blank', 'noopener');
       return;
     }
     try {

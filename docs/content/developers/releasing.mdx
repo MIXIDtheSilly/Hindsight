@@ -74,7 +74,7 @@ Look over the draft before you publish it:
 2. Check the VirusTotal scans, if they ran.
 3. Publish it.
 
-Installed apps read `latest.json` from `https://github.com/MIXIDtheSilly/Hindsight/releases/latest/download/latest.json`, which is the newest published release. A draft reaches nobody, so apps update only once you publish. The updater checks signatures against the public key in `plugins.updater.pubkey` in `tauri.conf.json`, so the signing secret has to be the matching private key. On Windows the update installs quietly.
+Installed apps read `latest.json` from `https://github.com/hackclub/Hindsight/releases/latest/download/latest.json`, which is the newest published release. A draft reaches nobody, so apps update only once you publish. The updater checks signatures against the public key in `plugins.updater.pubkey` in `tauri.conf.json`, so the signing secret has to be the matching private key. On Windows the update installs quietly.
 
 Then submit the winget manifests from the `winget-manifests` artifact to `microsoft/winget-pkgs`. The package id is `mixid_mbb.Hindsight`. The installer manifest points at the release's `Windows-Setup.exe` and its SHA-256, so the file has to be the one attached to the published release.
 

@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://hindsight.hackclub.com">Website</a> ·
-  <a href="https://github.com/MIXIDtheSilly/Hindsight/releases">Download</a> ·
+  <a href="https://github.com/hackclub/Hindsight/releases">Download</a> ·
   <a href="https://hindsight.hackclub.com/docs">Docs</a> ·
   <a href="https://hindsight.hackclub.com/docs/counting">How it works</a>
 </p>
@@ -26,7 +26,7 @@ whichever of these you already have.
 ## Install
 
 Grab the installer for Windows, macOS or Linux from
-[Releases](https://github.com/MIXIDtheSilly/Hindsight/releases) and run it. Byte handles the
+[Releases](https://github.com/hackclub/Hindsight/releases) and run it. Byte handles the
 rest: you sign in with Hack Club, he connects your tools, and you're done. After that it keeps
 itself up to date. If you want the details, they're in [the install guide](https://hindsight.hackclub.com/docs/getting-started/install).
 

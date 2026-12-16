@@ -17,7 +17,7 @@ if (!tag || !dir) {
   process.exit(2);
 }
 
-const REPO = 'https://github.com/MIXIDtheSilly/Hindsight';
+const REPO = 'https://github.com/hackclub/Hindsight';
 
 /** The updater's name for each platform, by the end of the file it installs from. */
 const PLATFORMS = [

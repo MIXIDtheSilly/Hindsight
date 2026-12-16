@@ -4,7 +4,7 @@ version = "0.1.0"
 schema_version = 1
 description = "Counts your hand coding in Hindsight, the attention-based time tracker for Hack Club."
 authors = ["Hindsight contributors"]
-repository = "https://github.com/MIXIDtheSilly/Hindsight"
+repository = "https://github.com/hackclub/Hindsight"
 
 # Zed has no API for watching edits, so the extension is a language server that listens to
 # every file you type in. It is the daemon itself (`hindsight-daemon lsp`), and it offers no

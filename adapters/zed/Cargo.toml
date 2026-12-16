@@ -3,7 +3,7 @@ name = "zed-hindsight"
 version = "0.1.0"
 edition = "2021"
 license = "AGPL-3.0-only"
-repository = "https://github.com/MIXIDtheSilly/Hindsight"
+repository = "https://github.com/hackclub/Hindsight"
 publish = false
 
 # Zed builds this for wasm32-wasip2 on its own, outside the repo's workspace.

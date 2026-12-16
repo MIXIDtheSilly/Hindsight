@@ -635,7 +635,7 @@ async fn revoke_device(state: State<'_, AppState>, id: String) -> Result<(), Str
 }
 
 /// Where the app is downloaded: the GitHub releases, for every platform.
-const DOWNLOAD_URL: &str = "https://github.com/MIXIDtheSilly/Hindsight/releases";
+const DOWNLOAD_URL: &str = "https://github.com/hackclub/Hindsight/releases";
 
 /// Open the download page in the browser (Settings > Setup). Only this one address, so the
 /// page can't open anything else through it.
