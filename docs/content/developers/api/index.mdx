@@ -6,13 +6,13 @@ sidebar:
   order: 0
 ---
 
-Hindsight's server has a small HTTP API. It speaks JSON, authenticates with a bearer token, and is the same on the hosted server and on one you [host yourself](/developers/self-hosting).
+Hindsight has a small JSON API. All you need is a bearer token, and it works the same on the hosted server and on one you [host yourself](/developers/self-hosting).
 
 ```text
 https://hindsight.mixidthesilly.dev
 ```
 
-That's the base URL for the hosted server. Every path on these pages goes after it. The examples use `hindsight.example.com` so you can swap in your own.
+That's the hosted server. Most examples use `hindsight.example.com`, so swap in whichever server you use.
 
 <CardGroup cols={2}>
   <Card title="Your own time" href="/developers/api/your-time" icon="clock">
@@ -35,7 +35,7 @@ Read your own time in under a minute.
 
 <Steps>
   <Step title="Make an API key">
-    On the website, open **Settings**, then the **API keys** tab, and press **New key**. Copy it now: it starts with `hsk_` and won't be shown again.
+    On the website, open **Settings**, then the **API keys** tab, and press **New key**. Copy it somewhere safe right away, since you'll only see it once.
   </Step>
   <Step title="Call the API">
     Send the key as a bearer token.
@@ -76,24 +76,23 @@ Every request carries one credential in the `Authorization` header:
 Authorization: Bearer <key or token>
 ```
 
-Which one you hold depends on who you are and whose data you read.
+Which one you use depends on what you're building.
 
 | Credential | Looks like | Use it for |
 |---|---|---|
 | **API key** | `hsk_` + 64 hex characters | Your own scripts reading your own time. An admin can [promote a key](/developers/api/api-keys#scopes) to read other people's time for a review. |
 | **OAuth access token** | `hso_` + 64 hex characters | An app that a person [connected to their account](/developers/api/oauth), with only the scopes they allowed. Lasts an hour. |
-| **Website session** | an encrypted `hs_session` cookie | The website itself. Needed to make API keys and OAuth apps, which a key can't do. |
-| **Device key** | issued by the device login | The daemon's own uploads. Not for outside use. |
+| **Website session** | an encrypted `hs_session` cookie | The website itself, and making API keys and OAuth apps. |
 
-:::note[Keys are shown once]
-Hindsight stores only a blake3 hash of every key and token. If you lose one, revoke it and make a new one.
+:::note[Lost a key?]
+Hindsight only keeps a hash of each key and token, so just revoke the old one and make a new one.
 :::
 
-You can ask the server what a key or token is, and what it may do, with [`GET /api/review/v1/check`](/developers/api/review-api#check-a-key). It works for any key.
+Curious what a key can do? Ask [`GET /api/review/v1/check`](/developers/api/review-api#check-a-key). It works with any key.
 
 ## Errors
 
-Errors have a status code and a JSON body with one readable sentence:
+When something goes wrong, you get a status code and a short message saying why:
 
 ```json
 { "error": "this key needs the `time:read` or `self:read` scope" }
@@ -101,18 +100,18 @@ Errors have a status code and a JSON body with one readable sentence:
 
 | Status | Means |
 |---|---|
-| `400` | The request is malformed: a bad date, an unknown parameter value, a window over 366 days. |
-| `401` | No credential, or one that's unknown, expired or revoked. |
-| `403` | The credential is fine but lacks the scope for this endpoint. |
-| `404` | No such user, key or claim. |
+| `400` | Something in the request is off, like a bad date or a window over 366 days. |
+| `401` | The key or token is missing, expired or revoked. |
+| `403` | The key works, but it needs another scope for this endpoint. |
+| `404` | The user, key or claim couldn't be found. |
 | `409` | It already exists, like a second claim with the same `external_ref`. |
-| `429` | Too many requests. See below. |
+| `429` | Slow down a little. See below. |
 
-The OAuth endpoints answer in OAuth's own format instead, with `error` and `error_description`. [See OAuth errors](/developers/api/oauth#errors).
+The OAuth endpoints use OAuth's own error format. [See OAuth errors](/developers/api/oauth#errors).
 
 ## Rate limits
 
-Each key or token gets **120 requests a minute**. Over that, you get a `429` with a `Retry-After` header that says how many seconds to wait.
+Each key or token gets **120 requests a minute**. Go over and you'll get a `429`, with a `Retry-After` header saying how many seconds to wait.
 
 ```http
 HTTP/1.1 429 Too Many Requests
@@ -120,21 +119,19 @@ Retry-After: 18
 ```
 
 :::tip[Cache what's final]
-A time report marked `"final": true` won't change again. Keep it for a day, and send `If-None-Match` with the `ETag` you got to get a cheap `304` when nothing changed. [More on caching](/developers/api/your-time#caching).
+A time report marked `"final": true` is settled, so hang on to it for a day. Send its `ETag` back in `If-None-Match` and you'll get a quick `304` when nothing's changed. [More on caching](/developers/api/your-time#caching).
 :::
-
-The count lives in the server's memory, so it starts again when the server restarts.
 
 ## What you can build
 
 ### Read your own time
 
-A status bar widget, a weekly report, a badge on your README. Make an API key with `self:read` and call the [`/api/v1/my` endpoints](/developers/api/your-time).
+A status bar widget, a weekly report, a badge on your README. Make an API key and call the [`/api/v1/my` endpoints](/developers/api/your-time).
 
 ### Sign in with Hindsight
 
-Hindsight is an OAuth 2.0 provider. A program site can let someone connect their Hindsight account and read the projects they pick, the same way programs read Hackatime. Start with the [Sign in with Hindsight guide](/developers/api/oauth), or run the [demo app](https://github.com/MIXIDtheSilly/Hindsight/tree/main/examples/oauth-demo) to watch the whole flow.
+Let people connect their Hindsight account to your site, the same way programs connect to Hackatime. Start with the [Sign in with Hindsight guide](/developers/api/oauth), or run the [demo app](https://github.com/MIXIDtheSilly/Hindsight/tree/main/examples/oauth-demo) to watch the whole flow.
 
 ### The Review API
 
-How programs like Sidekick check how much time went into a ship: look a person up, read their time and commits, and freeze it in a signed claim. It needs a key an admin promoted. See the [Review API](/developers/api/review-api).
+How programs like Sidekick check how much time went into a ship: look someone up, read their time and commits, and freeze it in a signed claim. See the [Review API](/developers/api/review-api).

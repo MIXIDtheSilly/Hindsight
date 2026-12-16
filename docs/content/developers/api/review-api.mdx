@@ -5,22 +5,22 @@ sidebar:
   order: 4
 ---
 
-The Review API is how programs like Sidekick check how much time went into a ship. It reads anyone's time, not just your own, so it needs more than a normal key:
+The Review API is how programs like Sidekick check how much time went into a ship. Since it reads other people's time, it needs a bit more than a regular key:
 
 - an [API key](/developers/api/api-keys) an admin **promoted** with the review scopes it needs, or
 - an OAuth token from a **verified admin app**.
 
-:::warning[Every read is logged]
-Each read of a person's data is written to a log: which key or app, which endpoint, and the window and projects it asked for. [What reviewers can see](/privacy/reviews).
+:::note[Reads are logged]
+Each time you read someone's data, Hindsight logs which key or app asked, which endpoint, and the window and projects. [What reviewers can see](/privacy/reviews).
 :::
 
-All paths start with `/api/review/v1`. [Errors and rate limits](/developers/api#errors) work as everywhere else in the API.
+All paths start with `/api/review/v1`. [Errors and rate limits](/developers/api#errors) work the same as everywhere else.
 
 ## Check a key
 
 <Badge color="green" shape="pill">GET</Badge> `/api/review/v1/check` <Badge size="sm">any key</Badge>
 
-What the key or token you're sending is, and what it can do. A good first call to make sure a key was promoted.
+Tells you what your key or token is and what it can do. A handy first call to check that a key was promoted.
 
 ```bash
 curl https://hindsight.example.com/api/review/v1/check \
@@ -43,7 +43,7 @@ curl https://hindsight.example.com/api/review/v1/check \
 
 ## Naming a person
 
-Endpoints about one person take them in the path as `{id}`, which can be any of:
+Endpoints about one person take them in the path as `{id}`, which can be any of these:
 
 | Form | Example |
 |---|---|
@@ -52,15 +52,15 @@ Endpoints about one person take them in the path as `{id}`, which can be any of:
 | Slack id | `U062UG485EE` |
 | Username | `orpheus` |
 
-Not an email address, because addresses would end up in URLs and logs. To find someone by email, use [lookup](#look-someone-up).
+To find someone by email, use [lookup](#look-someone-up). It takes the address in the request body, which keeps it out of URLs and logs.
 
-Every answer about a person carries `user_id` and `held`. A held account is read like any other, and comes back with `"held": true`.
+Every answer about a person includes `user_id` and `held`, so you can see if their account is on hold.
 
 ## Look someone up
 
 <Badge color="blue" shape="pill">POST</Badge> `/api/review/v1/users/lookup` <Badge size="sm">users:lookup</Badge>
 
-Finds one account. Send exactly one of these in a JSON body:
+Finds an account. Send one of these in a JSON body:
 
 <ParamField body="email" type="string">The address on their Hack Club account.</ParamField>
 <ParamField body="hca_id" type="string">Their Hack Club id.</ParamField>
@@ -94,11 +94,11 @@ curl https://hindsight.example.com/api/review/v1/users/lookup \
 
 </Expandable>
 
-`devices` is how many computers are signed in now. `tools_seen` is where events came from in the last 90 days. `open_flag_count` is `null` on a server with no review panel. No match is a `404`.
+`devices` is how many computers are signed in right now, and `tools_seen` lists where their events came from in the last 90 days. If nobody matches, you get a `404`.
 
 ## Read someone's time
 
-These answer in the same shapes as the [`/api/v1/my` endpoints](/developers/api/your-time), with `user_id` and `held` added, and take the [same query parameters](#query-parameters).
+These work just like the [`/api/v1/my` endpoints](/developers/api/your-time), for anyone, with `user_id` and `held` added. They take the [same query parameters](#query-parameters).
 
 | Method and path | Scope | Returns |
 |---|---|---|
@@ -118,7 +118,7 @@ curl -G https://hindsight.example.com/api/review/v1/users/orpheus/time \
 | Parameter | Used by | Meaning |
 |---|---|---|
 | `start`, `end` | every window | RFC 3339 (`2026-11-30T14:00:00Z`) or a day (`2026-11-30`). A bare `end` day includes that day. A window is at most 366 days. |
-| `projects` | `time`, `days` | Comma-separated names, up to 50, each up to 100 characters. Matched ignoring case. |
+| `projects` | `time`, `days` | Comma-separated names (up to 50), matched ignoring case. |
 | `project` | `spans`, `commits` | One project name. |
 | `granularity` | `days` | `day` (default) or `hour`. |
 | `tz` | `days` | An IANA zone like `Europe/Berlin`. Default `UTC`. |
@@ -126,14 +126,14 @@ curl -G https://hindsight.example.com/api/review/v1/users/orpheus/time \
 Without `start`, `time` looks back 366 days, and `spans`, `days` and `commits` look back 7.
 
 :::tip[Wait for final]
-A `time` answer has `"final": true` once every one of the person's devices has uploaded past the end of the window, so nothing can change it any more. Approve ships against final figures, and [cache them](/developers/api/your-time#caching).
+A `time` answer has `"final": true` once all the person's devices have uploaded past the end of the window, so the numbers are settled. It's best to approve ships against final figures, and you can [cache them](/developers/api/your-time#caching).
 :::
 
 ## Commits
 
 <Badge color="green" shape="pill">GET</Badge> `/api/review/v1/users/{id}/commits` <Badge size="sm">review:timeline</Badge>
 
-Commit markers in a window: when, which project and branch, the short hash, files and lines changed, lines typed by hand, and whether an agent made it. Never a message or a diff. Takes `start`, `end` and `project`.
+Commits in a window: when, which project and branch, the short hash, files and lines changed, lines typed by hand, and whether an agent made it. Messages and diffs stay private. Takes `start`, `end` and `project`.
 
 <Expandable title="Example response">
 
@@ -165,7 +165,7 @@ Commit markers in a window: when, which project and branch, the short hash, file
 
 <Badge color="green" shape="pill">GET</Badge> `/api/review/v1/users/{id}/flags` <Badge size="sm">review:flags</Badge>
 
-How many flags an account has, open and resolved, by category. Never the checks behind them.
+How many flags an account has, open and resolved, by kind.
 
 ```json
 {
@@ -176,13 +176,11 @@ How many flags an account has, open and resolved, by category. Never the checks 
 }
 ```
 
-The keys of `open` and `resolved` are flag kinds, and the values are how many of each. Empty maps mean no flags.
-
 ## Event timeline
 
 <Badge color="green" shape="pill">GET</Badge> `/api/review/v1/users/{id}/timeline` <Badge size="sm">review:events</Badge>
 
-One UTC day of events, for the fraud team. Each event says what happened and how much (a prompt's length, lines added, the app in focus) but never any text: no prompts, notes, file names or hashes.
+One UTC day of events, for the fraud team. Each event says what happened and how much (a prompt's length, lines added, the app in focus), without the text itself.
 
 <ParamField query="date" type="string" required>
   The UTC day, as `YYYY-MM-DD`.
@@ -193,7 +191,7 @@ One UTC day of events, for the fraud team. Each event says what happened and how
 </ParamField>
 
 <ParamField query="offset" type="integer" default={0}>
-  Skip this many. Keep paging while `has_more` is `true`.
+  Where to start. Keep paging while `has_more` is `true`.
 </ParamField>
 
 <Expandable title="Example response">
@@ -225,7 +223,7 @@ One UTC day of events, for the fraud team. Each event says what happened and how
 
 ## Claims
 
-A claim freezes the time behind a ship and signs it, so your program keeps proof of what the time was when it approved, even if it's worked out differently later. Claims need `review:claims`.
+A claim freezes the time behind a ship and signs it, so your program has proof of what the time was when it approved. Claims need `review:claims`.
 
 ### Create a claim
 
@@ -248,11 +246,11 @@ A claim freezes the time behind a ship and signs it, so your program keeps proof
 </ParamField>
 
 <ParamField body="external_ref" type="string">
-  Your own id for the ship, up to 200 characters. A second claim with the same one for the same person is a `409`, so retrying is safe.
+  Your own id for the ship, up to 200 characters. Reusing it for the same person gives a `409`, so retries are safe.
 </ParamField>
 
 <ParamField body="hours_claimed" type="number">
-  What the person said they spent, 0 to 10000. Kept in the claim next to the real figures.
+  The hours the person says they spent, 0 to 10000. Kept in the claim next to the tracked figures.
 </ParamField>
 
 ```bash
@@ -269,7 +267,7 @@ curl https://hindsight.example.com/api/review/v1/claims \
   }'
 ```
 
-The answer is `201 Created` with:
+You get `201 Created` with:
 
 <ResponseField name="id" type="string">The claim's id.</ResponseField>
 <ResponseField name="claim" type="object">
@@ -283,11 +281,11 @@ The answer is `201 Created` with:
 
 <Badge color="green" shape="pill">GET</Badge> `/api/review/v1/claims/{id}` <Badge size="sm">review:claims</Badge>
 
-The same answer, plus `still_matches`: whether working the time out again today gives the same figures. If it's `false`, the figures changed since the claim was made, for example because of a late upload.
+The same answer, plus `still_matches`: whether working the time out again today gives the same figures. If it's `false`, something changed since the claim was made, like a late upload.
 
 ### Verify a signature
 
-The public key is at `GET /.well-known/hindsight-claims.pub`, as a PEM (SubjectPublicKeyInfo) file that most libraries read directly. Verify the signature over the `payload` string exactly as you got it, not over `claim` turned back into JSON.
+The public key is at `GET /.well-known/hindsight-claims.pub`, as a PEM file most libraries can read directly. Check the signature against the `payload` string exactly as you received it.
 
 <CodeGroup>
 

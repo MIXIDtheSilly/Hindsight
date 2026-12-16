@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Four endpoints under `/api/v1/my` return the time of whoever the credential belongs to. Use them from your own scripts with an [API key](/developers/api/api-keys), or from an app a person connected with [Sign in with Hindsight](/developers/api/oauth).
+These four endpoints return your own time. Call them from your scripts with an [API key](/developers/api/api-keys), or from an app with [Sign in with Hindsight](/developers/api/oauth), where they return the time of whoever connected it.
 
 | Endpoint | API key scope | OAuth scope | Returns |
 |---|---|---|---|
@@ -14,17 +14,17 @@ Four endpoints under `/api/v1/my` return the time of whoever the credential belo
 | [`GET /api/v1/my/spans`](#list-work-sessions) | `self:read` | `time:read` | Runs of credited minutes |
 | [`GET /api/v1/my/days`](#get-time-per-day) | `self:read` | `time:read` | Time per day or per hour |
 
-All times are UTC, in RFC 3339. All durations are whole seconds.
+Times are UTC (RFC 3339), and durations are in seconds.
 
 :::info[Hands-on, Watching, Unattended]
-Hindsight splits time three ways. **Hands-on** (`hands_on_s`) is you writing code. **Watching** (`watching_s`) is you keeping an eye on an agent. Together they make **effort** (`effort_s`), which is what counts. **Unattended** (`unattended_s`) is an agent working while you were away: it's shown, never counted.
+Hindsight splits time three ways. **Hands-on** (`hands_on_s`) is you writing code. **Watching** (`watching_s`) is you keeping an eye on an agent. Together they make **effort** (`effort_s`), the number that counts. **Unattended** (`unattended_s`) is an agent working while you were away, shown for context.
 :::
 
 ## List your projects
 
 <Badge color="green" shape="pill">GET</Badge> `/api/v1/my/projects`
 
-Every project you've tracked time on, with all-time totals and the first and last minute of work. No parameters.
+Every project you've tracked time on, with all-time totals and when you first and last worked on it.
 
 <CodeGroup>
 
@@ -74,13 +74,13 @@ projects = res.json()["projects"]
 
 </Expandable>
 
-`name` is `null` for time that wasn't in any project.
+Time outside any project shows up with `name: null`.
 
 ## Get your time
 
 <Badge color="green" shape="pill">GET</Badge> `/api/v1/my/time`
 
-Totals for a window, and the same figures for each project. Next to the time, it says how the work went: how much code you typed, how much an agent wrote and kept, languages and commits. None of that changes the time.
+Totals for a window, plus the same figures for each project. It also tells you how the work went: how much code you typed, how much an agent wrote and kept, languages and commits.
 
 <ParamField query="start" type="string" default="366 days ago">
   Start of the window. RFC 3339 (`2026-11-30T14:00:00Z`) or a day (`2026-11-30`).
@@ -91,7 +91,7 @@ Totals for a window, and the same figures for each project. Next to the time, it
 </ParamField>
 
 <ParamField query="projects" type="string">
-  Comma-separated project names, up to 50, each up to 100 characters. Matched ignoring case. Leave it out for every project.
+  Comma-separated project names (up to 50), matched ignoring case. Leave it out to get every project.
 </ParamField>
 
 <CodeGroup>
@@ -182,7 +182,7 @@ print(f"{report['total']['effort_s'] / 3600:.1f} hours")
 </ResponseField>
 
 <ResponseField name="final" type="boolean">
-  `true` once every one of your devices has uploaded past the end of the window, so nothing can change these figures any more. See [caching](#caching).
+  `true` once all your devices have uploaded past the end of the window, so the figures are settled. See [caching](#caching).
 </ResponseField>
 
 <ResponseField name="rules_version" type="string">
@@ -190,7 +190,7 @@ print(f"{report['total']['effort_s'] / 3600:.1f} hours")
 </ResponseField>
 
 <ResponseField name="computed_at" type="string | null">
-  When the newest minute in the window was worked out. `null` when the window has no time.
+  When the newest minute in the window was worked out, or `null` if there's no time in it.
 </ResponseField>
 
 <ResponseField name="total" type="object">
@@ -198,20 +198,20 @@ print(f"{report['total']['effort_s'] / 3600:.1f} hours")
 </ResponseField>
 
 <ResponseField name="projects" type="object[]">
-  One entry per project, with the figures below plus `name` and `found` (whether you have a project by that name). A name you asked for and don't have comes back with `found: false` and zeros.
+  One entry per project, with the figures below plus `name` and `found`. Ask for a project that doesn't exist and you'll get `found: false` and zeros.
 
   <Expandable title="the time">
     <ResponseField name="hands_on_s" type="integer">Writing code yourself.</ResponseField>
     <ResponseField name="watching_s" type="integer">Keeping an eye on an agent.</ResponseField>
     <ResponseField name="effort_s" type="integer">Hands-on plus Watching. **This is what counts.**</ResponseField>
-    <ResponseField name="unattended_s" type="integer">An agent working while you were away. Shown, never counted.</ResponseField>
+    <ResponseField name="unattended_s" type="integer">An agent working while you were away. Shown for context, and left out of effort.</ResponseField>
     <ResponseField name="checkins" type="integer">Check-ins answered.</ResponseField>
   </Expandable>
 
   <Expandable title="how the work went">
-    <ResponseField name="code_by_you_pct" type="integer | null">Of the lines commits added to code files, the share typed by hand, 0 to 100. `null` when no commit counted lines.</ResponseField>
+    <ResponseField name="code_by_you_pct" type="integer | null">Of the lines commits added to code files, the share typed by hand, 0 to 100. `null` until a commit counts lines.</ResponseField>
     <ResponseField name="lines_typed" type="integer">Lines typed by hand.</ResponseField>
-    <ResponseField name="lines_not_typed" type="integer">Lines commits added that you didn't type: the agent's, pasted or generated.</ResponseField>
+    <ResponseField name="lines_not_typed" type="integer">Lines commits added some other way: written by an agent, pasted or generated.</ResponseField>
     <ResponseField name="rework_rounds" type="integer">Prompts that sent the agent back to change a file it had already changed that day.</ResponseField>
     <ResponseField name="failures_steered" type="integer">Failed tool calls you steered the agent through.</ResponseField>
     <ResponseField name="ai_code_kept" type="object">Agent-written lines checked a week later: `checked`, `kept`, and `pct` (`null` until something was checked).</ResponseField>
@@ -222,7 +222,7 @@ print(f"{report['total']['effort_s'] / 3600:.1f} hours")
 
 ### Caching
 
-Every answer from `time` has an `ETag`. Send it back in `If-None-Match` and you get an empty `304 Not Modified` when nothing changed.
+Every answer from `time` comes with an `ETag`. Send it back in `If-None-Match` and you'll get a quick `304 Not Modified` if nothing's changed.
 
 ```bash
 curl -i "https://hindsight.example.com/api/v1/my/time?start=2026-11-01" \
@@ -230,13 +230,13 @@ curl -i "https://hindsight.example.com/api/v1/my/time?start=2026-11-01" \
   -H 'If-None-Match: "3f9a0c…"'
 ```
 
-A report marked `"final": true` won't change again, and may be cached for a day.
+Reports marked `"final": true` are settled, so it's safe to keep them for a day.
 
 ## List work sessions
 
 <Badge color="green" shape="pill">GET</Badge> `/api/v1/my/spans`
 
-Runs of credited minutes, one per stretch of work on a project. Named like Hackatime's spans.
+One entry per stretch of work on a project, like Hackatime's spans.
 
 <ParamField query="start" type="string" default="7 days ago">
   Start of the window, as for [`time`](#get-your-time).
@@ -276,7 +276,7 @@ curl "https://hindsight.example.com/api/v1/my/spans?project=hindsight" \
 
 </Expandable>
 
-`duration` is the credited seconds inside the span (Hands-on plus Watching), so it can be less than the time between `start_time` and `end_time`.
+`duration` counts only the credited seconds (Hands-on plus Watching), so it can be shorter than the gap between `start_time` and `end_time`.
 
 ## Get time per day
 
@@ -340,4 +340,4 @@ curl "https://hindsight.example.com/api/v1/my/days?tz=Europe/Berlin" \
 
 </Expandable>
 
-`date` is `YYYY-MM-DD` for days and `YYYY-MM-DDTHH:00` for hours, in the zone you asked for. Hours don't carry `languages`.
+`date` is `YYYY-MM-DD` for days and `YYYY-MM-DDTHH:00` for hours, in the zone you asked for. Only days include `languages`.

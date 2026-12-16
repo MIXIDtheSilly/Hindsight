@@ -5,13 +5,13 @@ sidebar:
   order: 5
 ---
 
-These don't need an API key.
+Public stats, a live feed, and a health check. None of these need a key.
 
 ## Public stats
 
 <Badge color="green" shape="pill">GET</Badge> `/api/v1/users/{username}/stats`
 
-Someone's stats in the same shape as Hackatime and WakaTime, so badges, widgets and tools that read those can read Hindsight too.
+Someone's stats in the same shape as Hackatime and WakaTime, so badges and widgets built for those work with Hindsight too.
 
 <ParamField path="username" type="string" required>
   The person's Hindsight username.
@@ -22,14 +22,14 @@ Someone's stats in the same shape as Hackatime and WakaTime, so badges, widgets 
 </ParamField>
 
 <ParamField query="end_date" type="string" default="today">
-  `YYYY-MM-DD`, inclusive. A window is at most 366 days.
+  `YYYY-MM-DD`, inclusive. Up to 366 days.
 </ParamField>
 
 ```bash
 curl "https://hindsight.example.com/api/v1/users/orpheus/stats?start_date=2026-12-01"
 ```
 
-Next to the usual fields, the answer has Hindsight's own:
+Alongside the usual fields, you also get Hindsight's own:
 
 <ResponseField name="total_seconds" type="number">
   The effort that counts: Hands-on plus Watching.
@@ -44,20 +44,20 @@ Next to the usual fields, the answer has Hindsight's own:
 </ResponseField>
 
 <ResponseField name="unattended_seconds" type="number">
-  An agent working on its own. Shown, never counted.
+  Time an agent spent working on its own.
 </ResponseField>
 
 <ResponseField name="checkin_count" type="integer">
   Check-ins answered.
 </ResponseField>
 
-A private profile or a held account answers `404` to everyone but its owner.
+Private profiles and held accounts are only visible to their owner.
 
 ## Live updates
 
 <Badge color="purple" shape="pill">WS</Badge> `/ws?username={username}`
 
-A WebSocket that tells you when someone's computers sync, so a dashboard can refresh without polling. It sends a hello first, then a notice for each upload that stored new events:
+A WebSocket that pings you whenever someone's computers sync, so a dashboard can refresh right away. It says hello first, then sends a notice for each upload:
 
 ```json
 { "type": "hello" }
@@ -72,7 +72,7 @@ ws.onmessage = (e) => {
 };
 ```
 
-Leave out `username` to follow your own account, with the website's session cookie. A private profile can only be followed by its owner.
+Leave out `username` to follow your own account, using the website's session cookie. Private profiles can only be followed by their owner.
 
 ## Health
 
@@ -84,11 +84,11 @@ For load balancers and uptime checks.
 { "status": "ok", "version": "0.1.2" }
 ```
 
-It answers `503` when the database can't be reached.
+If the database is down, it answers `503`.
 
 ## Daemon endpoints
 
-These are for Hindsight's own daemon and desktop app. They can change with it without notice, so don't build on them. They're listed so you can make sense of the server's logs.
+Hindsight's daemon and desktop app use these, and they change along with the app. They're here mostly to help you read the server's logs.
 
 <Accordion>
   <AccordionItem title="Device login">

@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-An API key lets a script read your Hindsight data without signing in. It looks like `hsk_` followed by 64 hex characters, and goes in the `Authorization` header as a bearer token.
+An API key lets your scripts read your Hindsight data. It looks like `hsk_` followed by 64 hex characters, and goes in the `Authorization` header as a bearer token.
 
 ## Make a key
 
@@ -17,25 +17,24 @@ An API key lets a script read your Hindsight data without signing in. It looks l
     Press **New key**, give it a name you'll recognise later (like `menu-bar-widget`), and pick when it expires.
   </Step>
   <Step title="Copy it">
-    The key is shown once. Put it somewhere safe, like an environment variable or your password manager.
+    You'll only see the key once, so put it somewhere safe, like an environment variable or your password manager.
   </Step>
 </Steps>
 
 :::warning[Treat a key like a password]
-Anyone with your key can read your time. Don't commit it to a repository or put it in code that runs in a browser. If one leaks, revoke it in Settings: it stops working at once.
+Anyone with your key can read your time, so keep it out of repositories and browser code. If one leaks, revoke it in Settings and it stops working right away.
 :::
 
 ### Limits
 
-- Up to **20 keys** at once, each with its own name of up to 64 characters.
-- A key expires after 1 to 3650 days, or never.
-- A key can't make or revoke keys. That takes the website session.
+- Up to **20 keys** at once, each with its own name.
+- Keys can expire after 1 to 3650 days, or last until you revoke them.
 
 ## Scopes
 
-A key you make gets `self:read`, which is all an owner can give. It reads your own data through [`/api/v1/my`](/developers/api/your-time).
+Keys you make get `self:read`, which reads your own data through [`/api/v1/my`](/developers/api/your-time).
 
-The other scopes are for the [Review API](/developers/api/review-api). An admin adds them by promoting a key in the review panel, usually for a program that checks people's ships.
+The rest are for the [Review API](/developers/api/review-api), and an admin adds them to a key, usually for a program that checks people's ships.
 
 | Scope | Lets the key | Who gives it |
 |---|---|---|
@@ -48,18 +47,18 @@ The other scopes are for the [Review API](/developers/api/review-api). An admin 
 | `review:events` | Read anyone's event-level timeline, without any text. | <Badge color="orange" size="sm">Admin</Badge> |
 
 :::note[Holds pause elevated scopes]
-While a key's owner is on hold, its elevated scopes stop working and calls that need them get a `403`. The key keeps `self:read`, and comes back to full strength when the hold ends.
+If a key's owner is put on hold, the admin scopes on their keys pause until the hold ends. `self:read` keeps working.
 :::
 
 ## Manage keys from code
 
-The **API keys** tab is built on these endpoints. They take the website's session cookie, not a key, so they're mostly useful if you're building on the website itself.
+The **API keys** tab uses these endpoints. They run on the website's session cookie, so you'll mostly need them if you're working on the website itself.
 
 ### List your keys
 
 <Badge color="green" shape="pill">GET</Badge> `/api/v1/api-keys`
 
-Your keys that still work, newest first. A key shows as a preview (its first and last four characters), never in full.
+Your active keys, newest first. Each one shows as a short preview, like `hsk_3fa1…9c0e`.
 
 <Expandable title="Example response">
 
@@ -85,18 +84,18 @@ Your keys that still work, newest first. A key shows as a preview (its first and
 <Badge color="blue" shape="pill">POST</Badge> `/api/v1/api-keys`
 
 <ParamField body="name" type="string" required>
-  Up to 64 characters, and different from your other keys' names.
+  Up to 64 characters, and unique among your keys.
 </ParamField>
 
 <ParamField body="expires_in_days" type="integer">
-  1 to 3650. Leave it out for a key that never expires.
+  1 to 3650. Leave it out to keep the key until you revoke it.
 </ParamField>
 
 <ParamField body="scopes" type="string[]" default='["self:read"]'>
-  Only `self:read` is accepted from an owner.
+  Keys you make can only have `self:read`.
 </ParamField>
 
-The answer holds the new key's details in `key` (as in the list), and the key itself in `token`. That's the only time you'll see it.
+You get the new key's details in `key`, and the key itself in `token`. This is the only time you'll see it.
 
 ```json
 {
@@ -115,4 +114,4 @@ The answer holds the new key's details in `key` (as in the list), and the key it
 
 <Badge color="red" shape="pill">DELETE</Badge> `/api/v1/api-keys/{id}`
 
-Stops the key working straight away. Answers `204 No Content`.
+The key stops working right away. Answers `204 No Content`.
