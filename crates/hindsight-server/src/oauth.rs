@@ -1,6 +1,6 @@
 //! Hindsight as an OAuth 2.0 provider ("Sign in with Hindsight"), so program sites can let
 //! someone connect their account and pick projects, like Hackatime's authenticated API.
-//! See https://hindsight.mixidthesilly.dev/docs/developers/api/oauth.
+//! See https://hindsight.hackclub.com/docs/developers/api/oauth.
 //!
 //! - `GET /oauth/authorize`: asks the signed-in person to approve the app (skipped when they
 //!   already granted the same scopes); `POST /oauth/authorize` is their answer.
@@ -1220,7 +1220,7 @@ pub async fn metadata(State(s): State<AppState>) -> Json<serde_json::Value> {
         "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
         "revocation_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
         "code_challenge_methods_supported": ["S256"],
-        "service_documentation": "https://hindsight.mixidthesilly.dev/docs/developers/api/oauth",
+        "service_documentation": "https://hindsight.hackclub.com/docs/developers/api/oauth",
     }))
 }
 

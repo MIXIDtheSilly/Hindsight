@@ -95,7 +95,7 @@ It needs Rust, Node 20 or newer and, on Linux, the same system libraries as [run
 
 The default bundle per system is `nsis` on Windows, `app,dmg` on macOS and `appimage` on Linux. Extra arguments go to `tauri build`, so `--bundles msi` works.
 
-The installer's daemon signs people in at the hosted server, `https://hindsight.mixidthesilly.dev`. That address is baked in at compile time through `HINDSIGHT_DEFAULT_SERVER_URL`. To build an installer for your own server:
+The installer's daemon signs people in at the hosted server, `https://hindsight.hackclub.com`. That address is baked in at compile time through `HINDSIGHT_DEFAULT_SERVER_URL`. To build an installer for your own server:
 
 ```bash
 node scripts/build-installer.mjs --server https://hindsight.example.com

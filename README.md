@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://hindsight.mixidthesilly.dev">Website</a> ·
+  <a href="https://hindsight.hackclub.com">Website</a> ·
   <a href="https://github.com/MIXIDtheSilly/Hindsight/releases">Download</a> ·
-  <a href="https://hindsight.mixidthesilly.dev/docs">Docs</a> ·
-  <a href="https://hindsight.mixidthesilly.dev/docs/counting">How it works</a>
+  <a href="https://hindsight.hackclub.com/docs">Docs</a> ·
+  <a href="https://hindsight.hackclub.com/docs/counting">How it works</a>
 </p>
 
 Hindsight is an open-source time tracker for [Hack Club](https://hackclub.com). It counts the
@@ -28,7 +28,7 @@ whichever of these you already have.
 Grab the installer for Windows, macOS or Linux from
 [Releases](https://github.com/MIXIDtheSilly/Hindsight/releases) and run it. Byte handles the
 rest: you sign in with Hack Club, he connects your tools, and you're done. After that it keeps
-itself up to date. If you want the details, they're in [the install guide](https://hindsight.mixidthesilly.dev/docs/getting-started/install).
+itself up to date. If you want the details, they're in [the install guide](https://hindsight.hackclub.com/docs/getting-started/install).
 
 ## Privacy
 
@@ -36,18 +36,18 @@ Hindsight never stores your prompts or your code. It keeps timings, lengths, lin
 hashes, and the counting happens on the server so nobody can just report extra hours. The one
 exception is what you type to Byte yourself: it's yours to read back, and Hindsight's
 reviewers can open it only when checking activity that looks forged. Your stats stay private
-unless you make them public. [The privacy docs](https://hindsight.mixidthesilly.dev/docs/privacy) have the full list of what's
+unless you make them public. [The privacy docs](https://hindsight.hackclub.com/docs/privacy) have the full list of what's
 recorded, what gets uploaded and who can see it.
 
 ## More
 
-- [How time is counted](https://hindsight.mixidthesilly.dev/docs/counting): the rules, the dashboard, and how the pieces fit together
-- [Privacy](https://hindsight.mixidthesilly.dev/docs/privacy): what's recorded, what's uploaded, who can see it
-- [Development](https://hindsight.mixidthesilly.dev/docs/developers/run-locally): running the server, daemon and app locally
+- [How time is counted](https://hindsight.hackclub.com/docs/counting): the rules, the dashboard, and how the pieces fit together
+- [Privacy](https://hindsight.hackclub.com/docs/privacy): what's recorded, what's uploaded, who can see it
+- [Development](https://hindsight.hackclub.com/docs/developers/run-locally): running the server, daemon and app locally
 - [Contributing](CONTRIBUTING.md)
-- [Self-hosting](https://hindsight.mixidthesilly.dev/docs/developers/self-hosting)
-- [Review API](https://hindsight.mixidthesilly.dev/docs/developers/api/review-api): for YSWS programs and review tools reading tracked time
-- [Sign in with Hindsight](https://hindsight.mixidthesilly.dev/docs/developers/api/oauth): OAuth for program sites
+- [Self-hosting](https://hindsight.hackclub.com/docs/developers/self-hosting)
+- [Review API](https://hindsight.hackclub.com/docs/developers/api/review-api): for YSWS programs and review tools reading tracked time
+- [Sign in with Hindsight](https://hindsight.hackclub.com/docs/developers/api/oauth): OAuth for program sites
 
 ## License
 

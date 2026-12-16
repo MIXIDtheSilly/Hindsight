@@ -34,9 +34,9 @@ sequenceDiagram
 
 | | |
 |---|---|
-| **Authorize URL** | `https://hindsight.mixidthesilly.dev/oauth/authorize` |
-| **Token URL** | `https://hindsight.mixidthesilly.dev/oauth/token` |
-| **Discovery** | `https://hindsight.mixidthesilly.dev/.well-known/oauth-authorization-server` |
+| **Authorize URL** | `https://hindsight.hackclub.com/oauth/authorize` |
+| **Token URL** | `https://hindsight.hackclub.com/oauth/token` |
+| **Discovery** | `https://hindsight.hackclub.com/.well-known/oauth-authorization-server` |
 | **Grant types** | `authorization_code`, `refresh_token` |
 | **PKCE** | `S256`. Required for public apps |
 
@@ -121,7 +121,7 @@ Scopes go in the authorize URL separated by spaces (`%20`). Leave `scope` out an
     Redirect them to `/oauth/authorize`:
 
     ```text
-    https://hindsight.mixidthesilly.dev/oauth/authorize
+    https://hindsight.hackclub.com/oauth/authorize
       ?response_type=code
       &client_id=hsc_...
       &redirect_uri=https://app.example.com/callback
@@ -158,7 +158,7 @@ Scopes go in the authorize URL separated by spaces (`%20`). Leave `scope` out an
     <CodeGroup>
 
     ```bash cURL
-    curl https://hindsight.mixidthesilly.dev/oauth/token \
+    curl https://hindsight.hackclub.com/oauth/token \
       -u "hsc_...:hss_..." \
       -d grant_type=authorization_code \
       -d code=... \
@@ -167,7 +167,7 @@ Scopes go in the authorize URL separated by spaces (`%20`). Leave `scope` out an
     ```
 
     ```js Node.js
-    const res = await fetch("https://hindsight.mixidthesilly.dev/oauth/token", {
+    const res = await fetch("https://hindsight.hackclub.com/oauth/token", {
       method: "POST",
       headers: {
         Authorization: "Basic " + Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString("base64"),
@@ -186,7 +186,7 @@ Scopes go in the authorize URL separated by spaces (`%20`). Leave `scope` out an
     import requests
 
     tokens = requests.post(
-        "https://hindsight.mixidthesilly.dev/oauth/token",
+        "https://hindsight.hackclub.com/oauth/token",
         auth=(CLIENT_ID, CLIENT_SECRET),
         data={
             "grant_type": "authorization_code",
@@ -216,7 +216,7 @@ Scopes go in the authorize URL separated by spaces (`%20`). Leave `scope` out an
     Use the access token as a bearer token on any endpoint its scopes cover:
 
     ```bash
-    curl https://hindsight.mixidthesilly.dev/api/v1/my/projects \
+    curl https://hindsight.hackclub.com/api/v1/my/projects \
       -H "Authorization: Bearer hso_..."
     ```
 
@@ -237,7 +237,7 @@ Scopes go in the authorize URL separated by spaces (`%20`). Leave `scope` out an
 When an access token runs out, post the refresh token to `/oauth/token`:
 
 ```bash
-curl https://hindsight.mixidthesilly.dev/oauth/token \
+curl https://hindsight.hackclub.com/oauth/token \
   -u "hsc_...:hss_..." \
   -d grant_type=refresh_token \
   -d refresh_token=hsr_...
@@ -254,7 +254,7 @@ If an old refresh token shows up again, Hindsight assumes it was copied and revo
 When someone signs out of your app, post their token to `/oauth/revoke`. That revokes it along with every token that came from it.
 
 ```bash
-curl https://hindsight.mixidthesilly.dev/oauth/revoke \
+curl https://hindsight.hackclub.com/oauth/revoke \
   -u "hsc_...:hss_..." \
   -d token=hsr_...
 ```
@@ -268,7 +268,7 @@ It always answers `200`. People can also disconnect your app themselves, in Sett
 Who the token belongs to. Needs `profile` or `email`.
 
 ```bash
-curl https://hindsight.mixidthesilly.dev/oauth/userinfo \
+curl https://hindsight.hackclub.com/oauth/userinfo \
   -H "Authorization: Bearer hso_..."
 ```
 
