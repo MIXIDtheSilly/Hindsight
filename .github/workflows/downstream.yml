@@ -49,5 +49,6 @@ jobs:
           gh api -X PUT "repos/$REPO/contents/hindsight.ref" \
             -f message="Build against hackclub/Hindsight ${GITHUB_SHA::7}" \
             -f content="$(printf '%s\n' "$GITHUB_SHA" | base64 -w0)" \
-            -f sha="$blob" \
-            --jq '"Pinned \(.content.path) to '"$GITHUB_SHA"': \(.commit.html_url)"'
+            -f sha="$blob" --silent
+          # These logs are public and the downstream repo may not be: don't name it.
+          echo "Pinned the downstream build to $GITHUB_SHA."
