@@ -1,0 +1,117 @@
+---
+title: API keys
+description: "Make, list and revoke API keys, and what each scope lets a key read."
+sidebar:
+  order: 2
+---
+
+An API key lets your scripts read your Hindsight data. It looks like `hsk_` followed by 64 hex characters, and goes in the `Authorization` header as a bearer token.
+
+## Make a key
+
+<Steps>
+  <Step title="Open Settings">
+    On the website, open **Settings**, then the **API keys** tab.
+  </Step>
+  <Step title="Name it">
+    Press **New key**, give it a name you'll recognise later (like `menu-bar-widget`), and pick when it expires.
+  </Step>
+  <Step title="Copy it">
+    You'll only see the key once, so put it somewhere safe, like an environment variable or your password manager.
+  </Step>
+</Steps>
+
+:::warning[Treat a key like a password]
+Anyone with your key can read your time, so keep it out of repositories and browser code. If one leaks, revoke it in Settings and it stops working right away.
+:::
+
+### Limits
+
+- Up to **20 keys** at once, each with its own name.
+- Keys can expire after 1 to 3650 days, or last until you revoke them.
+
+## Scopes
+
+Keys you make get `self:read`, which reads your own data through [`/api/v1/my`](/developers/api/your-time).
+
+The rest are for the [Review API](/developers/api/review-api), and an admin adds them to a key, usually for a program that checks people's ships.
+
+| Scope | Lets the key | Who gives it |
+|---|---|---|
+| `self:read` | Read your own projects, time, spans and days (`/api/v1/my/*`). | <Badge color="green" size="sm">You</Badge> |
+| `users:lookup` | Find any account by email, Hack Club id, Slack id or username. | <Badge color="orange" size="sm">Admin</Badge> |
+| `review:time` | Read anyone's projects and credited time. | <Badge color="orange" size="sm">Admin</Badge> |
+| `review:timeline` | Read anyone's spans, per-day and per-hour time, and commit markers. | <Badge color="orange" size="sm">Admin</Badge> |
+| `review:flags` | See whether an account is held and how many flags it has by category. | <Badge color="orange" size="sm">Admin</Badge> |
+| `review:claims` | Freeze a ship's time into a signed claim, and read claims back. | <Badge color="orange" size="sm">Admin</Badge> |
+| `review:events` | Read anyone's event-level timeline, without any text. | <Badge color="orange" size="sm">Admin</Badge> |
+
+:::note[Holds pause elevated scopes]
+If a key's owner is put on hold, the admin scopes on their keys pause until the hold ends. `self:read` keeps working.
+:::
+
+## Manage keys from code
+
+The **API keys** tab uses these endpoints. They run on the website's session cookie, so you'll mostly need them if you're working on the website itself.
+
+### List your keys
+
+<Badge color="green" shape="pill">GET</Badge> `/api/v1/api-keys`
+
+Your active keys, newest first. Each one shows as a short preview, like `hsk_3fa1…9c0e`.
+
+<Expandable title="Example response">
+
+```json
+[
+  {
+    "id": "0b6f6b3e-6c1e-4d0e-9a59-0d6a2c1f3b27",
+    "name": "menu-bar-widget",
+    "token_preview": "hsk_3fa1…9c0e",
+    "scopes": ["self:read"],
+    "promoted_at": null,
+    "expires_at": "2027-03-16T15:04:00Z",
+    "last_used_at": "2026-12-16T14:58:12Z",
+    "created_at": "2026-12-16T15:04:00Z"
+  }
+]
+```
+
+</Expandable>
+
+### Create a key
+
+<Badge color="blue" shape="pill">POST</Badge> `/api/v1/api-keys`
+
+<ParamField body="name" type="string" required>
+  Up to 64 characters, and unique among your keys.
+</ParamField>
+
+<ParamField body="expires_in_days" type="integer">
+  1 to 3650. Leave it out to keep the key until you revoke it.
+</ParamField>
+
+<ParamField body="scopes" type="string[]" default='["self:read"]'>
+  Keys you make can only have `self:read`.
+</ParamField>
+
+You get the new key's details in `key`, and the key itself in `token`. This is the only time you'll see it.
+
+```json
+{
+  "key": {
+    "id": "0b6f6b3e-6c1e-4d0e-9a59-0d6a2c1f3b27",
+    "name": "menu-bar-widget",
+    "token_preview": "hsk_3fa1…9c0e",
+    "scopes": ["self:read"],
+    "...": "as in the list"
+  },
+  "token": "hsk_3fa1…9c0e"
+}
+```
+
+### Revoke a key
+
+<Badge color="red" shape="pill">DELETE</Badge> `/api/v1/api-keys/{id}`
+
+The key stops working right away. Answers `204 No Content`.

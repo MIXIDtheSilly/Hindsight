@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A pretend program site that signs people in with Hindsight, to see the OAuth flow and what
 // an app can read. No dependencies: `node examples/oauth-demo/server.mjs`, then open
-// http://localhost:3000. See README.md beside this file and https://hindsight.mixidthesilly.dev/docs/developers/api#sign-in-with-hindsight.
+// http://localhost:3000. See README.md beside this file and https://hindsight.mixidthesilly.dev/docs/developers/api/oauth.
 //
 // It does what a real program site would: the authorization code flow with PKCE, the token
 // exchange with its client secret, /oauth/userinfo and /api/v1/my/*, refreshing, and revoking.

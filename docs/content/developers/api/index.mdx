@@ -1,0 +1,137 @@
+---
+title: API overview
+description: "Read tracked time from your own scripts, let people connect their Hindsight account to your app, or check the time behind a ship."
+sidebar:
+  label: Overview
+  order: 0
+---
+
+Hindsight has a small JSON API. All you need is a bearer token, and it works the same on the hosted server and on one you [host yourself](/developers/self-hosting).
+
+```text
+https://hindsight.mixidthesilly.dev
+```
+
+That's the hosted server. Most examples use `hindsight.example.com`, so swap in whichever server you use.
+
+<CardGroup cols={2}>
+  <Card title="Your own time" href="/developers/api/your-time" icon="clock">
+    Your projects, totals, work sessions and daily time as JSON, for your own scripts.
+  </Card>
+  <Card title="API keys" href="/developers/api/api-keys" icon="key-round">
+    Make, list and revoke keys, and what each scope lets a key do.
+  </Card>
+  <Card title="Sign in with Hindsight" href="/developers/api/oauth" icon="log-in">
+    OAuth 2.0 with PKCE, so people can connect their account to your app.
+  </Card>
+  <Card title="Review API" href="/developers/api/review-api" icon="shield-check">
+    For programs and reviewers: anyone's time, commits and flags, and signed claims.
+  </Card>
+</CardGroup>
+
+## Quick start
+
+Read your own time in under a minute.
+
+<Steps>
+  <Step title="Make an API key">
+    On the website, open **Settings**, then the **API keys** tab, and press **New key**. Copy it somewhere safe right away, since you'll only see it once.
+  </Step>
+  <Step title="Call the API">
+    Send the key as a bearer token.
+
+    ```bash
+    export HINDSIGHT_KEY=hsk_...
+
+    curl https://hindsight.mixidthesilly.dev/api/v1/my/time \
+      -H "Authorization: Bearer $HINDSIGHT_KEY"
+    ```
+  </Step>
+  <Step title="Read the answer">
+    You get your totals for the last 366 days and a list of projects. `effort_s` is the time that counts, in seconds. [Every field is explained here](/developers/api/your-time#what-a-time-report-holds).
+
+    ```json
+    {
+      "start": "2025-12-15T00:00:00Z",
+      "end": "2026-12-16T15:04:00Z",
+      "final": false,
+      "total": {
+        "hands_on_s": 151200,
+        "watching_s": 64800,
+        "effort_s": 216000
+      },
+      "projects": [
+        { "name": "hindsight", "effort_s": 180000 }
+      ]
+    }
+    ```
+  </Step>
+</Steps>
+
+## Authentication
+
+Every request carries one credential in the `Authorization` header:
+
+```http
+Authorization: Bearer <key or token>
+```
+
+Which one you use depends on what you're building.
+
+| Credential | Looks like | Use it for |
+|---|---|---|
+| **API key** | `hsk_` + 64 hex characters | Your own scripts reading your own time. An admin can [promote a key](/developers/api/api-keys#scopes) to read other people's time for a review. |
+| **OAuth access token** | `hso_` + 64 hex characters | An app that a person [connected to their account](/developers/api/oauth), with only the scopes they allowed. Lasts an hour. |
+| **Website session** | an encrypted `hs_session` cookie | The website itself, and making API keys and OAuth apps. |
+
+:::note[Lost a key?]
+Hindsight only keeps a hash of each key and token, so just revoke the old one and make a new one.
+:::
+
+Curious what a key can do? Ask [`GET /api/review/v1/check`](/developers/api/review-api#check-a-key). It works with any key.
+
+## Errors
+
+When something goes wrong, you get a status code and a short message saying why:
+
+```json
+{ "error": "this key needs the `time:read` or `self:read` scope" }
+```
+
+| Status | Means |
+|---|---|
+| `400` | Something in the request is off, like a bad date or a window over 366 days. |
+| `401` | The key or token is missing, expired or revoked. |
+| `403` | The key works, but it needs another scope for this endpoint. |
+| `404` | The user, key or claim couldn't be found. |
+| `409` | It already exists, like a second claim with the same `external_ref`. |
+| `429` | Slow down a little. See below. |
+
+The OAuth endpoints use OAuth's own error format. [See OAuth errors](/developers/api/oauth#errors).
+
+## Rate limits
+
+Each key or token gets **120 requests a minute**. Go over and you'll get a `429`, with a `Retry-After` header saying how many seconds to wait.
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 18
+```
+
+:::tip[Cache what's final]
+A time report marked `"final": true` is settled, so hang on to it for a day. Send its `ETag` back in `If-None-Match` and you'll get a quick `304` when nothing's changed. [More on caching](/developers/api/your-time#caching).
+:::
+
+## What you can build
+
+### Read your own time
+
+A status bar widget, a weekly report, a badge on your README. Make an API key and call the [`/api/v1/my` endpoints](/developers/api/your-time).
+
+### Sign in with Hindsight
+
+Let people connect their Hindsight account to your site, the same way programs connect to Hackatime. Start with the [Sign in with Hindsight guide](/developers/api/oauth), or run the [demo app](https://github.com/MIXIDtheSilly/Hindsight/tree/main/examples/oauth-demo) to watch the whole flow.
+
+### The Review API
+
+How programs like Sidekick check how much time went into a ship: look someone up, read their time and commits, and freeze it in a signed claim. See the [Review API](/developers/api/review-api).

@@ -36,7 +36,7 @@ There's no profile page on the site to link to. What switching it on opens up is
 /api/v1/users/<username>/stats
 ```
 
-The answer is JSON in the same shape as WakaTime and Hackatime stats, so tools that read those can read yours ([API reference](/developers/api)). By default it covers the last 7 days. You can ask for a window with `start_date` and `end_date` (as `YYYY-MM-DD`), up to 366 days. There's also a live feed at `/ws?username=<username>` that streams updates as your computers sync.
+The answer is JSON in the same shape as WakaTime and Hackatime stats, so tools that read those can read yours ([API reference](/developers/api/other-endpoints#public-stats)). By default it covers the last 7 days. You can ask for a window with `start_date` and `end_date` (as `YYYY-MM-DD`), up to 366 days. There's also a live feed at `/ws?username=<username>` that streams updates as your computers sync.
 
 What a stranger gets:
 

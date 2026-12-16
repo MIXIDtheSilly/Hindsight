@@ -516,7 +516,7 @@ pub struct ExtrasRequest {
 }
 
 // ---------------------------------------------------------------------------
-// Review API (`/api/review/v1`) and your own data (`/api/v1/my/*`). See https://hindsight.mixidthesilly.dev/docs/developers/api#the-review-api.
+// Review API (`/api/review/v1`) and your own data (`/api/v1/my/*`). See https://hindsight.mixidthesilly.dev/docs/developers/api/review-api.
 // Times are UTC; durations are whole seconds.
 // ---------------------------------------------------------------------------
 
@@ -610,7 +610,7 @@ pub struct TimeReport {
     /// When the newest minute in the window was computed; none when it has no time.
     pub computed_at: Option<DateTime<Utc>>,
     /// True once every device of the user has an upload receipt late enough that no event
-    /// can still change the window's time (see https://hindsight.mixidthesilly.dev/docs/developers/api#the-review-api).
+    /// can still change the window's time (see https://hindsight.mixidthesilly.dev/docs/developers/api/review-api).
     #[serde(rename = "final")]
     pub is_final: bool,
     pub total: TimeTotals,

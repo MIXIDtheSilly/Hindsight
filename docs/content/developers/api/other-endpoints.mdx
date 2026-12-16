@@ -1,0 +1,116 @@
+---
+title: Other endpoints
+description: "Public stats in the Hackatime and WakaTime shape, a live WebSocket feed, the health check, and the endpoints the daemon uses."
+sidebar:
+  order: 5
+---
+
+Public stats, a live feed, and a health check. None of these need a key.
+
+## Public stats
+
+<Badge color="green" shape="pill">GET</Badge> `/api/v1/users/{username}/stats`
+
+Someone's stats in the same shape as Hackatime and WakaTime, so badges and widgets built for those work with Hindsight too.
+
+<ParamField path="username" type="string" required>
+  The person's Hindsight username.
+</ParamField>
+
+<ParamField query="start_date" type="string" default="7 days ago">
+  `YYYY-MM-DD`, inclusive.
+</ParamField>
+
+<ParamField query="end_date" type="string" default="today">
+  `YYYY-MM-DD`, inclusive. Up to 366 days.
+</ParamField>
+
+```bash
+curl "https://hindsight.example.com/api/v1/users/orpheus/stats?start_date=2026-12-01"
+```
+
+Alongside the usual fields, you also get Hindsight's own:
+
+<ResponseField name="total_seconds" type="number">
+  The effort that counts: Hands-on plus Watching.
+</ResponseField>
+
+<ResponseField name="human_seconds" type="number">
+  Hands-on time.
+</ResponseField>
+
+<ResponseField name="ai_assisted_seconds" type="number">
+  Watching time.
+</ResponseField>
+
+<ResponseField name="unattended_seconds" type="number">
+  Time an agent spent working on its own.
+</ResponseField>
+
+<ResponseField name="checkin_count" type="integer">
+  Check-ins answered.
+</ResponseField>
+
+Private profiles and held accounts are only visible to their owner.
+
+## Live updates
+
+<Badge color="purple" shape="pill">WS</Badge> `/ws?username={username}`
+
+A WebSocket that pings you whenever someone's computers sync, so a dashboard can refresh right away. It says hello first, then sends a notice for each upload:
+
+```json
+{ "type": "hello" }
+{ "type": "sync", "username": "orpheus", "events": 42, "received_at": "2026-12-16T15:04:12Z" }
+```
+
+```js
+const ws = new WebSocket("wss://hindsight.example.com/ws?username=orpheus");
+ws.onmessage = (e) => {
+  const msg = JSON.parse(e.data);
+  if (msg.type === "sync") refreshStats();
+};
+```
+
+Leave out `username` to follow your own account, using the website's session cookie. Private profiles can only be followed by their owner.
+
+## Health
+
+<Badge color="green" shape="pill">GET</Badge> `/health`
+
+For load balancers and uptime checks.
+
+```json
+{ "status": "ok", "version": "0.1.2" }
+```
+
+If the database is down, it answers `503`.
+
+## Daemon endpoints
+
+Hindsight's daemon and desktop app use these, and they change along with the app. They're here mostly to help you read the server's logs.
+
+<Accordion>
+  <AccordionItem title="Device login">
+    | Method and path | What for |
+    |---|---|
+    | `POST /device/code`, `POST /device/token` | The device-code login. The code looks like `ABCD-EFGH`, lasts 15 minutes, and the daemon polls every 5 seconds. |
+    | `GET /device`, `POST /device/approve` | The page where the person approves a code. |
+    | `POST /api/v1/device/revoke` | A device ending its own key. |
+  </AccordionItem>
+  <AccordionItem title="Uploads">
+    | Method and path | What for |
+    |---|---|
+    | `GET /api/v1/batches/head` | The newest batch the server holds for this device, plus the crediting rules. |
+    | `POST /api/v1/batches` | Upload batches. Up to 500 batches and 50,000 events per request. The daemon aims for about 2,000 events per request. |
+  </AccordionItem>
+  <AccordionItem title="The desktop app">
+    | Method and path | What for |
+    |---|---|
+    | `GET /api/v1/recap`, `/checkins`, `/history`, `/rollups` | What the desktop app shows. |
+    | `PUT /api/v1/extras` | Kept-code counts, day summaries and dashboard settings. |
+    | `GET`, `PUT`, `DELETE` under `/api/v1/snapshots` | Snapshot pictures, readable only by their owner. |
+    | `POST /api/v1/evidence/reveal` | Proving a picture you kept private matches its commitment. |
+    | `GET /api/v1/me`, `PATCH /api/v1/me`, `GET /api/v1/devices` | Profile and device list. |
+  </AccordionItem>
+</Accordion>

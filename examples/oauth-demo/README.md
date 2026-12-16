@@ -24,4 +24,4 @@ Then pick the scopes, sign in, and allow it. The page shows:
 - every request the app made to Hindsight, in order, with tokens shortened.
 
 `HINDSIGHT_URL` (default `http://localhost:8080`) and `PORT` (default `3000`) change where it
-points and listens. See [https://hindsight.mixidthesilly.dev/docs/developers/api#sign-in-with-hindsight](https://hindsight.mixidthesilly.dev/docs/developers/api#sign-in-with-hindsight) for the flow itself.
+points and listens. See [https://hindsight.mixidthesilly.dev/docs/developers/api/oauth](https://hindsight.mixidthesilly.dev/docs/developers/api/oauth) for the flow itself.

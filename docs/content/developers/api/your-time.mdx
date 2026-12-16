@@ -1,0 +1,343 @@
+---
+title: Your own time
+description: "Read your projects, time totals, work sessions and daily time as JSON, with an API key or an OAuth token."
+sidebar:
+  order: 1
+---
+
+These four endpoints return your own time. Call them from your scripts with an [API key](/developers/api/api-keys), or from an app with [Sign in with Hindsight](/developers/api/oauth), where they return the time of whoever connected it.
+
+| Endpoint | API key scope | OAuth scope | Returns |
+|---|---|---|---|
+| [`GET /api/v1/my/projects`](#list-your-projects) | `self:read` | `projects:read` | Every project, all time |
+| [`GET /api/v1/my/time`](#get-your-time) | `self:read` | `time:read` | Totals and per-project figures for a window |
+| [`GET /api/v1/my/spans`](#list-work-sessions) | `self:read` | `time:read` | Runs of credited minutes |
+| [`GET /api/v1/my/days`](#get-time-per-day) | `self:read` | `time:read` | Time per day or per hour |
+
+Times are UTC (RFC 3339), and durations are in seconds.
+
+:::info[Hands-on, Watching, Unattended]
+Hindsight splits time three ways. **Hands-on** (`hands_on_s`) is you writing code. **Watching** (`watching_s`) is you keeping an eye on an agent. Together they make **effort** (`effort_s`), the number that counts. **Unattended** (`unattended_s`) is an agent working while you were away, shown for context.
+:::
+
+## List your projects
+
+<Badge color="green" shape="pill">GET</Badge> `/api/v1/my/projects`
+
+Every project you've tracked time on, with all-time totals and when you first and last worked on it.
+
+<CodeGroup>
+
+```bash cURL
+curl https://hindsight.example.com/api/v1/my/projects \
+  -H "Authorization: Bearer $HINDSIGHT_KEY"
+```
+
+```js JavaScript
+const res = await fetch("https://hindsight.example.com/api/v1/my/projects", {
+  headers: { Authorization: `Bearer ${process.env.HINDSIGHT_KEY}` },
+});
+const { projects } = await res.json();
+```
+
+```python Python
+import os, requests
+
+res = requests.get(
+    "https://hindsight.example.com/api/v1/my/projects",
+    headers={"Authorization": f"Bearer {os.environ['HINDSIGHT_KEY']}"},
+)
+projects = res.json()["projects"]
+```
+
+</CodeGroup>
+
+<Expandable title="Example response">
+
+```json
+{
+  "projects": [
+    {
+      "name": "hindsight",
+      "repo_url": "https://github.com/MIXIDtheSilly/Hindsight",
+      "first_minute": "2026-06-02T09:14:00Z",
+      "last_minute": "2026-12-16T14:58:00Z",
+      "hands_on_s": 412380,
+      "watching_s": 198240,
+      "effort_s": 610620,
+      "unattended_s": 51300,
+      "checkins": 87
+    }
+  ]
+}
+```
+
+</Expandable>
+
+Time outside any project shows up with `name: null`.
+
+## Get your time
+
+<Badge color="green" shape="pill">GET</Badge> `/api/v1/my/time`
+
+Totals for a window, plus the same figures for each project. It also tells you how the work went: how much code you typed, how much an agent wrote and kept, languages and commits.
+
+<ParamField query="start" type="string" default="366 days ago">
+  Start of the window. RFC 3339 (`2026-11-30T14:00:00Z`) or a day (`2026-11-30`).
+</ParamField>
+
+<ParamField query="end" type="string" default="now">
+  End of the window. A bare day includes that whole day. A window is at most 366 days.
+</ParamField>
+
+<ParamField query="projects" type="string">
+  Comma-separated project names (up to 50), matched ignoring case. Leave it out to get every project.
+</ParamField>
+
+<CodeGroup>
+
+```bash cURL
+curl -G https://hindsight.example.com/api/v1/my/time \
+  -H "Authorization: Bearer $HINDSIGHT_KEY" \
+  -d start=2026-11-01 \
+  -d end=2026-11-30 \
+  -d projects=hindsight
+```
+
+```js JavaScript
+const url = new URL("https://hindsight.example.com/api/v1/my/time");
+url.search = new URLSearchParams({ start: "2026-11-01", end: "2026-11-30", projects: "hindsight" });
+
+const res = await fetch(url, {
+  headers: { Authorization: `Bearer ${process.env.HINDSIGHT_KEY}` },
+});
+const report = await res.json();
+console.log(`${(report.total.effort_s / 3600).toFixed(1)} hours`);
+```
+
+```python Python
+res = requests.get(
+    "https://hindsight.example.com/api/v1/my/time",
+    params={"start": "2026-11-01", "end": "2026-11-30", "projects": "hindsight"},
+    headers={"Authorization": f"Bearer {os.environ['HINDSIGHT_KEY']}"},
+)
+report = res.json()
+print(f"{report['total']['effort_s'] / 3600:.1f} hours")
+```
+
+</CodeGroup>
+
+<Expandable title="Example response">
+
+```json
+{
+  "start": "2026-11-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "rules_version": "v10.3 window=35 confirm=20 contribution=300",
+  "computed_at": "2026-11-30T22:41:00Z",
+  "final": true,
+  "total": {
+    "hands_on_s": 52140,
+    "watching_s": 31980,
+    "effort_s": 84120,
+    "unattended_s": 6600,
+    "checkins": 14,
+    "code_by_you_pct": 46,
+    "lines_typed": 1832,
+    "lines_not_typed": 2150,
+    "rework_rounds": 9,
+    "failures_steered": 4,
+    "ai_code_kept": { "checked": 1900, "kept": 1520, "pct": 80 },
+    "languages": { "rust": 61200, "typescript": 18000, "markdown": 4920 },
+    "commits": 38
+  },
+  "projects": [
+    {
+      "name": "hindsight",
+      "found": true,
+      "hands_on_s": 52140,
+      "watching_s": 31980,
+      "effort_s": 84120,
+      "unattended_s": 6600,
+      "checkins": 14,
+      "code_by_you_pct": 46,
+      "lines_typed": 1832,
+      "lines_not_typed": 2150,
+      "rework_rounds": 9,
+      "failures_steered": 4,
+      "ai_code_kept": { "checked": 1900, "kept": 1520, "pct": 80 },
+      "languages": { "rust": 61200, "typescript": 18000, "markdown": 4920 },
+      "commits": 38
+    }
+  ]
+}
+```
+
+</Expandable>
+
+### What a time report holds
+
+<ResponseField name="start, end" type="string">
+  The window that was read, after defaults and day boundaries were applied.
+</ResponseField>
+
+<ResponseField name="final" type="boolean">
+  `true` once all your devices have uploaded past the end of the window, so the figures are settled. See [caching](#caching).
+</ResponseField>
+
+<ResponseField name="rules_version" type="string">
+  The crediting rules the time was worked out with.
+</ResponseField>
+
+<ResponseField name="computed_at" type="string | null">
+  When the newest minute in the window was worked out, or `null` if there's no time in it.
+</ResponseField>
+
+<ResponseField name="total" type="object">
+  Every figure below, added up over the projects in the answer.
+</ResponseField>
+
+<ResponseField name="projects" type="object[]">
+  One entry per project, with the figures below plus `name` and `found`. Ask for a project that doesn't exist and you'll get `found: false` and zeros.
+
+  <Expandable title="the time">
+    <ResponseField name="hands_on_s" type="integer">Writing code yourself.</ResponseField>
+    <ResponseField name="watching_s" type="integer">Keeping an eye on an agent.</ResponseField>
+    <ResponseField name="effort_s" type="integer">Hands-on plus Watching. **This is what counts.**</ResponseField>
+    <ResponseField name="unattended_s" type="integer">An agent working while you were away. Shown for context, and left out of effort.</ResponseField>
+    <ResponseField name="checkins" type="integer">Check-ins answered.</ResponseField>
+  </Expandable>
+
+  <Expandable title="how the work went">
+    <ResponseField name="code_by_you_pct" type="integer | null">Of the lines commits added to code files, the share typed by hand, 0 to 100. `null` until a commit counts lines.</ResponseField>
+    <ResponseField name="lines_typed" type="integer">Lines typed by hand.</ResponseField>
+    <ResponseField name="lines_not_typed" type="integer">Lines commits added some other way: written by an agent, pasted or generated.</ResponseField>
+    <ResponseField name="rework_rounds" type="integer">Prompts that sent the agent back to change a file it had already changed that day.</ResponseField>
+    <ResponseField name="failures_steered" type="integer">Failed tool calls you steered the agent through.</ResponseField>
+    <ResponseField name="ai_code_kept" type="object">Agent-written lines checked a week later: `checked`, `kept`, and `pct` (`null` until something was checked).</ResponseField>
+    <ResponseField name="languages" type="object">Estimated seconds of effort per language.</ResponseField>
+    <ResponseField name="commits" type="integer">Commits made.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Caching
+
+Every answer from `time` comes with an `ETag`. Send it back in `If-None-Match` and you'll get a quick `304 Not Modified` if nothing's changed.
+
+```bash
+curl -i "https://hindsight.example.com/api/v1/my/time?start=2026-11-01" \
+  -H "Authorization: Bearer $HINDSIGHT_KEY" \
+  -H 'If-None-Match: "3f9a0c…"'
+```
+
+Reports marked `"final": true` are settled, so it's safe to keep them for a day.
+
+## List work sessions
+
+<Badge color="green" shape="pill">GET</Badge> `/api/v1/my/spans`
+
+One entry per stretch of work on a project, like Hackatime's spans.
+
+<ParamField query="start" type="string" default="7 days ago">
+  Start of the window, as for [`time`](#get-your-time).
+</ParamField>
+
+<ParamField query="end" type="string" default="now">
+  End of the window.
+</ParamField>
+
+<ParamField query="project" type="string">
+  One project name. Leave it out for every project.
+</ParamField>
+
+```bash
+curl "https://hindsight.example.com/api/v1/my/spans?project=hindsight" \
+  -H "Authorization: Bearer $HINDSIGHT_KEY"
+```
+
+<Expandable title="Example response">
+
+```json
+{
+  "start": "2026-12-09T15:04:00Z",
+  "end": "2026-12-16T15:04:00Z",
+  "spans": [
+    {
+      "start_time": "2026-12-16T13:02:00Z",
+      "end_time": "2026-12-16T14:47:00Z",
+      "duration": 5820,
+      "hands_on_s": 3360,
+      "watching_s": 2460,
+      "project": "hindsight"
+    }
+  ]
+}
+```
+
+</Expandable>
+
+`duration` counts only the credited seconds (Hands-on plus Watching), so it can be shorter than the gap between `start_time` and `end_time`.
+
+## Get time per day
+
+<Badge color="green" shape="pill">GET</Badge> `/api/v1/my/days`
+
+Time bucketed per day or per hour, in the time zone you pick. Good for charts.
+
+<ParamField query="start" type="string" default="7 days ago">
+  Start of the window.
+</ParamField>
+
+<ParamField query="end" type="string" default="now">
+  End of the window.
+</ParamField>
+
+<ParamField query="granularity" type="string" default="day">
+  `day` or `hour`.
+</ParamField>
+
+<ParamField query="tz" type="string" default="UTC">
+  An IANA time zone like `Europe/Berlin`. Buckets start at midnight (or on the hour) in it.
+</ParamField>
+
+<ParamField query="projects" type="string">
+  Comma-separated project names, as for [`time`](#get-your-time).
+</ParamField>
+
+```bash
+curl "https://hindsight.example.com/api/v1/my/days?tz=Europe/Berlin" \
+  -H "Authorization: Bearer $HINDSIGHT_KEY"
+```
+
+<Expandable title="Example response">
+
+```json
+{
+  "start": "2026-12-09T15:04:00Z",
+  "end": "2026-12-16T15:04:00Z",
+  "granularity": "day",
+  "tz": "Europe/Berlin",
+  "buckets": [
+    {
+      "date": "2026-12-16",
+      "start": "2026-12-15T23:00:00Z",
+      "total": { "hands_on_s": 9240, "watching_s": 5100, "effort_s": 14340, "unattended_s": 900, "checkins": 2 },
+      "projects": [
+        {
+          "name": "hindsight",
+          "hands_on_s": 9240,
+          "watching_s": 5100,
+          "effort_s": 14340,
+          "unattended_s": 900,
+          "checkins": 2,
+          "languages": { "rust": 11800, "markdown": 2540 }
+        }
+      ]
+    }
+  ]
+}
+```
+
+</Expandable>
+
+`date` is `YYYY-MM-DD` for days and `YYYY-MM-DDTHH:00` for hours, in the zone you asked for. Only days include `languages`.
