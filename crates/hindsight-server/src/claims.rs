@@ -1,4 +1,4 @@
-//! Claims: a frozen, signed record of the time behind a ship (see https://hindsight.mixidthesilly.dev/docs/developers/api/review-api#claims).
+//! Claims: a frozen, signed record of the time behind a ship (see https://hindsight.hackclub.com/docs/developers/api/review-api#claims).
 //!
 //! - `POST /api/review/v1/claims` (`review:claims`) freezes a user's `/time` answer for some
 //!   projects and a window, with each device's chain head, and signs it with the server's

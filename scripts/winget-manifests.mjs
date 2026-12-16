@@ -59,7 +59,7 @@ PublisherUrl: https://github.com/MIXIDtheSilly
 PublisherSupportUrl: ${REPO}/issues
 Author: mixid_mbb
 PackageName: Hindsight
-PackageUrl: https://hindsight.mixidthesilly.dev
+PackageUrl: https://hindsight.hackclub.com
 License: AGPL-3.0-only
 LicenseUrl: ${REPO}/blob/main/LICENSE
 Copyright: © 2026 mixid_mbb

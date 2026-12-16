@@ -40,7 +40,7 @@ const windows = process.platform === 'win32';
 const exe = windows ? '.exe' : '';
 
 /** The hosted server new sign-ins go to; `--server <url>` picks another. */
-const SERVER = 'https://hindsight.mixidthesilly.dev';
+const SERVER = 'https://hindsight.hackclub.com';
 
 /** The version used to package the extension before; `npx` fetches it once. */
 const VSCE = '@vscode/vsce@3.2.1';

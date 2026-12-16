@@ -66,7 +66,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/my/time", get(my::time))
         .route("/api/v1/my/spans", get(my::spans))
         .route("/api/v1/my/days", get(my::days))
-        // Hindsight as an OAuth provider (see https://hindsight.mixidthesilly.dev/docs/developers/api/oauth).
+        // Hindsight as an OAuth provider (see https://hindsight.hackclub.com/docs/developers/api/oauth).
         .route(
             "/oauth/authorize",
             get(oauth::authorize).post(oauth::decide),
@@ -131,7 +131,7 @@ pub fn router(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(snapshots::MAX_FULL_BYTES)),
         )
         .route("/api/v1/users/{username}/stats", get(stats::stats))
-        // The Review API, for keys an admin promoted (see https://hindsight.mixidthesilly.dev/docs/developers/api/review-api).
+        // The Review API, for keys an admin promoted (see https://hindsight.hackclub.com/docs/developers/api/review-api).
         .route("/api/review/v1/check", get(review::check))
         .route("/api/review/v1/users/lookup", post(review::lookup))
         .route("/api/review/v1/users/{id}/projects", get(review::projects))

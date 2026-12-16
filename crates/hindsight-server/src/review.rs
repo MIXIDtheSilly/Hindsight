@@ -1,6 +1,6 @@
 //! The Review API, `/api/review/v1`: how YSWS programs and review tools (Sidekick, Ari) read
 //! anyone's tracked time with an API key an admin promoted, the way they read Hackatime's
-//! admin API. See https://hindsight.mixidthesilly.dev/docs/developers/api/review-api for every endpoint.
+//! admin API. See https://hindsight.hackclub.com/docs/developers/api/review-api for every endpoint.
 //!
 //! - Each endpoint needs its own elevated scope ([`crate::apikeys::SCOPES`]).
 //! - A user is named by id, Hack Club id (`ident!...`), Slack id or username; an email only

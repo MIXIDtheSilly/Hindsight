@@ -37,7 +37,7 @@ The first time you open Hindsight, Byte takes you through a few quick screens:
 4. **Make it yours**: the look, start at login, and which agent writes your day summaries
    (or none).
 5. **Choose what you share**: whether your stats are public (they're private until you turn
-   this on), and whether snapshot pictures are uploaded. [privacy.md](https://hindsight.mixidthesilly.dev/docs/privacy) has
+   this on), and whether snapshot pictures are uploaded. [privacy.md](https://hindsight.hackclub.com/docs/privacy) has
    the details.
 
 All of it can be changed later in Settings.
