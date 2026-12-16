@@ -1,11 +1,12 @@
 name: Downstream builds
 
-# Some images compile the server's crates in. This starts their build on every push to
-# `main` that changes those crates, against the pushed commit, so they never lag behind.
+# Some images compile the server's crates in, against the commit named in their repo's
+# `hindsight.ref`. On every push to `main` that changes those crates, this writes the pushed
+# commit there, and that commit rebuilds them, so they never lag behind the server.
 #
-# Configured with the DOWNSTREAM_REPO variable (owner/name of a repo whose `ci.yml` takes a
-# `hindsight_ref` input) and the DOWNSTREAM_TOKEN secret (a token allowed to run its
-# workflows). Without both, it does nothing.
+# Configured with the DOWNSTREAM_REPO variable (owner/name of the repo holding
+# `hindsight.ref`) and the DOWNSTREAM_TOKEN secret (a fine-grained token allowed only
+# Contents: Read and write on that repo). Without both, it does nothing.
 
 on:
   push:
@@ -20,11 +21,16 @@ on:
 
 permissions: {}
 
+# One at a time, so two quick pushes write the pin in order.
+concurrency:
+  group: downstream
+  cancel-in-progress: false
+
 jobs:
-  trigger:
+  pin:
     runs-on: ubuntu-latest
     steps:
-      - name: Start the downstream build
+      - name: Point the downstream build at this commit
         env:
           GH_TOKEN: ${{ secrets.DOWNSTREAM_TOKEN }}
           REPO: ${{ vars.DOWNSTREAM_REPO }}
@@ -33,5 +39,15 @@ jobs:
             echo "No downstream build configured."
             exit 0
           fi
-          gh workflow run ci.yml -R "$REPO" --ref main -f hindsight_ref="$GITHUB_SHA"
-          echo "Started $REPO's ci.yml against $GITHUB_SHA."
+          current=$(gh api "repos/$REPO/contents/hindsight.ref" --jq '.sha + " " + .content')
+          blob=${current%% *}
+          pinned=$(echo "${current#* }" | base64 -d | tr -d '[:space:]')
+          if [ "$pinned" = "$GITHUB_SHA" ]; then
+            echo "Already built against $GITHUB_SHA."
+            exit 0
+          fi
+          gh api -X PUT "repos/$REPO/contents/hindsight.ref" \
+            -f message="Build against hackclub/Hindsight ${GITHUB_SHA::7}" \
+            -f content="$(printf '%s\n' "$GITHUB_SHA" | base64 -w0)" \
+            -f sha="$blob" \
+            --jq '"Pinned \(.content.path) to '"$GITHUB_SHA"': \(.commit.html_url)"'
