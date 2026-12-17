@@ -180,9 +180,20 @@ pub fn recorded_root(checkout: &Path) -> PathBuf {
 /// `file` as events name it ([`hindsight_core::EventMeta::file_path`]): relative to the
 /// project at `root`, with `/` between folders. A relative `file` is taken from `cwd`.
 /// `None` for a file outside the project, a folder, or a path that climbs out with `..`:
-/// nothing about the rest of your computer is ever sent.
+/// nothing about the rest of your computer is ever sent. `None` too when the "project" is
+/// your home folder or holds it, or is a whole drive (an agent started in `~` with no repo):
+/// everything you have would be inside it.
 pub fn project_path(root: &Path, cwd: &Path, file: &str) -> Option<String> {
+    let home = directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf());
+    project_path_under(root, cwd, file, home.as_deref())
+}
+
+fn project_path_under(root: &Path, cwd: &Path, file: &str, home: Option<&Path>) -> Option<String> {
     use std::path::Component;
+    let tidy_root = tidy(root);
+    if tidy_root.parent().is_none() || home.is_some_and(|h| tidy(h).starts_with(&tidy_root)) {
+        return None;
+    }
     let full = cwd.join(file);
     if full.is_dir() {
         return None;
@@ -675,6 +686,23 @@ diff --git a/web/package-lock.json b/web/package-lock.json
         assert_eq!(
             project_path(&root, &root, full.trim_end_matches("lib.rs")),
             None
+        );
+        // A "project" that is your home folder, holds it, or is the whole drive names nothing.
+        let home = dir.join("home").join("me");
+        let key = home.join(".ssh").join("id_ed25519");
+        let key = key.to_str().unwrap();
+        for wide in [home.as_path(), &dir.join("home"), Path::new("/")] {
+            assert_eq!(project_path_under(wide, wide, key, Some(&home)), None);
+        }
+        assert_eq!(
+            project_path_under(
+                &home.join("proj"),
+                &home.join("proj"),
+                "src/a.rs",
+                Some(&home)
+            )
+            .as_deref(),
+            Some("src/a.rs")
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
