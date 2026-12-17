@@ -27,6 +27,7 @@ mod connect;
 mod cursor;
 mod db;
 mod editor;
+mod gemini;
 mod git;
 mod history;
 mod hook;
@@ -275,9 +276,22 @@ fn emit(source: &str) -> Result<()> {
     } else {
         None
     };
-    let mut input: hook::HookInput = match (&cursor_payload, &antigravity_payload) {
-        (Some(v), _) => cursor::translate(v),
-        (_, Some(v)) => antigravity::translate(v),
+    // Gemini CLI's too (see `gemini`), but it reads nothing we print: hooks for events we
+    // don't record end before the database is opened.
+    let gemini_payload = if source == Source::gemini_cli() {
+        let v: serde_json::Value = serde_json::from_str(&raw).context("parsing hook JSON")?;
+        if !gemini::wanted(&v) {
+            return Ok(());
+        }
+        Some(v)
+    } else {
+        None
+    };
+    let mut input: hook::HookInput = match (&cursor_payload, &antigravity_payload, &gemini_payload)
+    {
+        (Some(v), _, _) => cursor::translate(v),
+        (_, Some(v), _) => antigravity::translate(v),
+        (_, _, Some(v)) => gemini::translate(v),
         _ => serde_json::from_str(&raw).context("parsing hook JSON")?,
     };
     // Hooks inherit Claude Code's environment, which says whether the session is headless.
@@ -306,6 +320,10 @@ fn emit(source: &str) -> Result<()> {
         if let (false, Some(p)) = (lines.is_empty(), cursor::tab_project(v)) {
             db.insert_ai_lines(&p, &lines, now)?;
         }
+    }
+    // Gemini CLI's tool timings, headless verdict and tokens (in its chat file).
+    if let Some(v) = &gemini_payload {
+        gemini::annotate(&db, &hasher, v, &mut input, now)?;
     }
     // Antigravity's prompts and tokens are in its transcript.
     let mut from_transcript = Vec::new();

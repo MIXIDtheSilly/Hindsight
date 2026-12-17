@@ -20,7 +20,7 @@ writes the whole project, and the clock stops. Doesn't matter how long the agent
 
 ## What it works with
 
-Claude Code, Codex, Cursor, Antigravity, OpenCode, Zed and VS Code. The installer hooks into
+Claude Code, Codex, Cursor, Antigravity, Gemini CLI, OpenCode, Zed and VS Code. The installer hooks into
 whichever of these you already have.
 
 ## Install

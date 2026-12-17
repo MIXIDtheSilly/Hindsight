@@ -29,9 +29,19 @@ pub const CODEX: &str = "codex";
 pub const CURSOR_AGENT: &str = "cursor-agent";
 /// The name the events of Antigravity's agent carry in [`Source::Other`].
 pub const ANTIGRAVITY_AGENT: &str = "antigravity-agent";
+/// The name Gemini CLI's events carry in [`Source::Other`]. Antigravity shares its `~/.gemini`
+/// folder but is a different agent with a different name.
+pub const GEMINI_CLI: &str = "gemini-cli";
 
 /// The agents that travel as [`Source::Other`].
-const OTHER_AGENTS: [&str; 5] = [OPENCODE, ZED_AGENT, CODEX, CURSOR_AGENT, ANTIGRAVITY_AGENT];
+const OTHER_AGENTS: [&str; 6] = [
+    OPENCODE,
+    ZED_AGENT,
+    CODEX,
+    CURSOR_AGENT,
+    ANTIGRAVITY_AGENT,
+    GEMINI_CLI,
+];
 
 /// What produced the event.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -57,6 +67,7 @@ impl Source {
             "codex" => Source::codex(),
             "cursor-agent" => Source::cursor_agent(),
             "antigravity-agent" => Source::antigravity_agent(),
+            "gemini-cli" => Source::gemini_cli(),
             "editor" => Source::Editor,
             "desktop" => Source::Desktop,
             "daemon" => Source::Daemon,
@@ -90,6 +101,11 @@ impl Source {
     /// Antigravity's agent. Like OpenCode, it travels as `Other`.
     pub fn antigravity_agent() -> Source {
         Source::Other(ANTIGRAVITY_AGENT.into())
+    }
+
+    /// Gemini CLI. Like OpenCode, it travels as `Other`.
+    pub fn gemini_cli() -> Source {
+        Source::Other(GEMINI_CLI.into())
     }
 
     /// A coding agent: a source whose runs, tool calls and commits are the agent's own work.
@@ -569,10 +585,15 @@ mod tests {
             Source::parse("antigravity-agent"),
             Source::antigravity_agent()
         );
+        assert_eq!(Source::parse("gemini_cli"), Source::gemini_cli());
+        assert_eq!(Source::parse("Gemini-CLI"), Source::gemini_cli());
+        // Antigravity shares Gemini CLI's folder, not its name.
+        assert_ne!(Source::gemini_cli(), Source::antigravity_agent());
         for agent in [
             Source::codex(),
             Source::cursor_agent(),
             Source::antigravity_agent(),
+            Source::gemini_cli(),
         ] {
             assert!(agent.is_agent());
         }

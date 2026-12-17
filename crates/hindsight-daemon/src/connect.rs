@@ -16,6 +16,10 @@
 //!   `~/.cursor/hooks.json`.
 //! * **Antigravity's agent**: the `hindsight` entry of `adapters/antigravity/hooks.json`,
 //!   put into `~/.gemini/config/hooks.json`.
+//! * **Gemini CLI**: the hooks from `adapters/gemini-cli/hooks.json`, merged into its
+//!   `settings.json` (`$GEMINI_CLI_HOME/.gemini` or `~/.gemini`), each named `hindsight`.
+//!   Antigravity keeps its hooks in the same folder, in `config/hooks.json`: neither touches
+//!   the other's file.
 //! * **Zed**: a `daemon-path` file naming this binary, in the work directory of Zed's
 //!   Hindsight extension (`adapters/zed`), the one place the extension can read from. It
 //!   runs that binary as its language server (`hindsight-daemon lsp`).
@@ -59,6 +63,7 @@ struct Places {
     home: PathBuf,
     claude: PathBuf,
     codex: PathBuf,
+    gemini_cli: PathBuf,
     opencode: PathBuf,
 }
 
@@ -80,6 +85,7 @@ impl Places {
             .join("opencode");
         Ok(Places {
             codex: codex_home(&home),
+            gemini_cli: gemini_cli_dir(&home),
             home,
             claude,
             opencode,
@@ -103,6 +109,14 @@ pub fn connect(exe: &Path, vsix: Option<&Path>) -> Result<bool> {
     steps.push((
         "Cursor agent",
         connect_cursor_hooks(&cursor, cursor_installed, exe),
+    ));
+    let gemini_cli = gemini_cli_installed(
+        &places.gemini_cli,
+        find_cli("gemini", &places.home).is_some(),
+    );
+    steps.push((
+        "Gemini CLI",
+        connect_gemini_cli_hooks(&places.gemini_cli, gemini_cli, exe),
     ));
     let gemini = places.home.join(".gemini");
     let antigravity_installed =
@@ -131,6 +145,14 @@ pub fn disconnect() -> Result<bool> {
     steps.push((
         "Cursor agent",
         disconnect_cursor_hooks(&cursor, cursor_installed),
+    ));
+    let gemini_cli = gemini_cli_installed(
+        &places.gemini_cli,
+        find_cli("gemini", &places.home).is_some(),
+    );
+    steps.push((
+        "Gemini CLI",
+        disconnect_gemini_cli_hooks(&places.gemini_cli, gemini_cli),
     ));
     let gemini = places.home.join(".gemini");
     let antigravity_installed =
@@ -194,6 +216,12 @@ fn is_our_hook(hook: &Value) -> bool {
 
 /// Remove our hooks, and the groups and events they leave empty. True if any were removed.
 fn strip_claude_hooks(settings: &mut Map<String, Value>) -> bool {
+    strip_hooks(settings, is_our_hook)
+}
+
+/// Remove the hooks `is_ours` says are ours from a `{"hooks": {event: [group]}}` settings
+/// file, and the groups and events they leave empty. True if any were removed.
+fn strip_hooks(settings: &mut Map<String, Value>, is_ours: impl Fn(&Value) -> bool) -> bool {
     let Some(Value::Object(hooks)) = settings.get_mut("hooks") else {
         return false;
     };
@@ -208,7 +236,7 @@ fn strip_claude_hooks(settings: &mut Map<String, Value>) -> bool {
                 return true;
             };
             let before = list.len();
-            list.retain(|h| !is_our_hook(h));
+            list.retain(|h| !is_ours(h));
             removed |= list.len() != before;
             !(before > 0 && list.is_empty())
         });
@@ -758,6 +786,130 @@ fn disconnect_antigravity_hooks(gemini: &Path, installed: bool) -> Result<Outcom
     if settings.remove(ANTIGRAVITY_HOOK_NAME).is_none() {
         return Ok(Outcome::NotConnected);
     }
+    if settings.is_empty() {
+        std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+    } else {
+        write_settings(&path, &settings)?;
+    }
+    Ok(Outcome::Disconnected(format!(
+        "hooks removed from {}",
+        path.display()
+    )))
+}
+
+// ---- Gemini CLI ---------------------------------------------------------------------------
+
+const GEMINI_CLI_HOOKS: &str = include_str!("../../../adapters/gemini-cli/hooks.json");
+
+/// What our hooks are called in Gemini CLI's `/hooks panel`, and what marks them as ours.
+const GEMINI_CLI_HOOK_NAME: &str = "hindsight";
+
+/// Gemini CLI's hook command for this binary. Gemini CLI always runs hooks through PowerShell
+/// on Windows (`-NoProfile -NonInteractive -Command`, seen in 0.4x), where a quoted path
+/// followed by arguments is a parse error, so the path is called with `&`, in single quotes
+/// (a `'` in it doubled). Elsewhere it's `bash -c`.
+fn gemini_cli_hook_command(exe: &Path, windows: bool) -> String {
+    if windows {
+        let exe = exe.to_string_lossy().replace('\'', "''");
+        format!("& '{exe}' emit --source gemini-cli")
+    } else {
+        let exe = exe.to_string_lossy().replace('\\', "/");
+        format!("\"{exe}\" emit --source gemini-cli")
+    }
+}
+
+/// Gemini CLI's folder: `.gemini` in `$GEMINI_CLI_HOME` (which stands in for your home), or
+/// in your home. This is also where Antigravity keeps its files, so being there says nothing.
+fn gemini_cli_dir(home: &Path) -> PathBuf {
+    std::env::var_os("GEMINI_CLI_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.to_path_buf())
+        .join(".gemini")
+}
+
+/// A hook of ours: one named `hindsight` that runs the daemon, or any that runs
+/// `hindsight-daemon emit --source gemini-cli`, such as one from an older install. Yours stay,
+/// whatever they're called.
+fn is_gemini_cli_hook(hook: &Value) -> bool {
+    let command = hook.get("command").and_then(Value::as_str).unwrap_or("");
+    let ours = command.contains("hindsight-daemon");
+    let named = hook.get("name").and_then(Value::as_str) == Some(GEMINI_CLI_HOOK_NAME);
+    ours && (named || (command.contains(" emit") && command.contains("gemini-cli")))
+}
+
+/// Gemini CLI counts as installed once it has left something in its folder (`settings.json`,
+/// its saved chats in `tmp`, a login) or its command is found (`cli_found`). The folder alone isn't enough:
+/// Antigravity makes it too, with its own `antigravity*` folders, `bin` and `config`.
+fn gemini_cli_installed(dir: &Path, cli_found: bool) -> bool {
+    [
+        "settings.json",
+        "tmp",
+        "oauth_creds.json",
+        "google_accounts.json",
+    ]
+    .iter()
+    .any(|f| dir.join(f).exists())
+        || cli_found
+}
+
+/// Gemini CLI's hooks, through `settings.json`. It reads them on start, and hooks you wrote
+/// yourself in that file stay as they are, in front of ours. A `settings.json` Gemini CLI
+/// reads but this can't (comments, say) is left alone.
+fn connect_gemini_cli_hooks(dir: &Path, installed: bool, exe: &Path) -> Result<Outcome> {
+    if !installed {
+        return Ok(Outcome::NotInstalled);
+    }
+    let path = dir.join("settings.json");
+    let original = read_optional(&path)?;
+    let mut settings = match &original {
+        Some(raw) => parse_settings(raw, &path)?,
+        None => Map::new(),
+    };
+    let before = settings.clone();
+    strip_hooks(&mut settings, is_gemini_cli_hook);
+    add_hooks(
+        &mut settings,
+        GEMINI_CLI_HOOKS,
+        "settings.json",
+        &[(
+            "command",
+            gemini_cli_hook_command(exe, cfg!(windows)).as_str(),
+        )],
+    )?;
+    if settings == before {
+        return Ok(Outcome::AlreadyConnected);
+    }
+    // Keep the file as it was before Hindsight first touched it.
+    if let Some(raw) = &original {
+        let backup = dir.join("settings.json.before-hindsight");
+        if !backup.exists() {
+            std::fs::write(&backup, raw)
+                .with_context(|| format!("writing {}", backup.display()))?;
+        }
+    }
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    write_settings(&path, &settings)?;
+    Ok(Outcome::Connected(format!(
+        "hooks added to {}",
+        path.display()
+    )))
+}
+
+fn disconnect_gemini_cli_hooks(dir: &Path, installed: bool) -> Result<Outcome> {
+    let path = dir.join("settings.json");
+    let Some(raw) = read_optional(&path)? else {
+        return Ok(if installed {
+            Outcome::NotConnected
+        } else {
+            Outcome::NotInstalled
+        });
+    };
+    let mut settings = parse_settings(&raw, &path)?;
+    if !strip_hooks(&mut settings, is_gemini_cli_hook) {
+        return Ok(Outcome::NotConnected);
+    }
+    // A file holding nothing but our hooks goes with them.
     if settings.is_empty() {
         std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
     } else {
@@ -1492,6 +1644,255 @@ mod tests {
         disconnect_antigravity_hooks(&gemini, true).unwrap();
         assert!(!path.exists());
         let _ = std::fs::remove_dir_all(&gemini);
+    }
+
+    #[test]
+    fn gemini_cli_hooks_sit_beside_yours_and_leave_without_a_trace() {
+        let dir = temp_dir("gemini-cli");
+        assert_eq!(
+            connect_gemini_cli_hooks(&dir, false, &exe()).unwrap(),
+            Outcome::NotInstalled
+        );
+        assert_eq!(
+            disconnect_gemini_cli_hooks(&dir, false).unwrap(),
+            Outcome::NotInstalled
+        );
+        // Installed but never run: there's no settings file yet, and connecting makes it.
+        let fresh = dir.join("fresh");
+        let outcome = connect_gemini_cli_hooks(&fresh, true, &exe()).unwrap();
+        assert!(matches!(outcome, Outcome::Connected(_)), "{outcome:?}");
+        assert!(fresh.join("settings.json").is_file());
+        // ... and a file that held only ours goes again.
+        let outcome = disconnect_gemini_cli_hooks(&fresh, true).unwrap();
+        assert!(matches!(outcome, Outcome::Disconnected(_)), "{outcome:?}");
+        assert!(!fresh.join("settings.json").exists());
+
+        let path = dir.join("settings.json");
+        let theirs = serde_json::json!({
+            "theme": "Dracula",
+            "mcpServers": { "docs": { "command": "docs-mcp" } },
+            "hooks": {
+                "BeforeTool": [{ "matcher": "run_shell_command", "hooks": [
+                    { "name": "security-check", "type": "command", "command": "./security.sh" }
+                ] }],
+                "AfterAgent": [{ "hooks": [
+                    { "type": "command", "command": "./notify.sh" },
+                    // Named like ours, but it isn't Hindsight's.
+                    { "name": "hindsight-notes", "type": "command", "command": "./notes.sh" }
+                ] }],
+                "SessionEnd": [{ "hooks": [{ "type": "command", "command": "./bye.sh" }] }]
+            }
+        });
+        std::fs::write(&path, theirs.to_string()).unwrap();
+        let outcome = connect_gemini_cli_hooks(&dir, true, &exe()).unwrap();
+        assert!(matches!(outcome, Outcome::Connected(_)), "{outcome:?}");
+
+        // Gemini CLI runs hooks through PowerShell on Windows, and `bash -c` elsewhere.
+        assert_eq!(
+            gemini_cli_hook_command(&exe(), true),
+            r"& 'C:\Users\Some One\AppData\Local\Hindsight\hindsight-daemon.exe' emit --source gemini-cli"
+        );
+        assert_eq!(
+            gemini_cli_hook_command(Path::new("/home/me/.local/bin/hindsight-daemon"), false),
+            "\"/home/me/.local/bin/hindsight-daemon\" emit --source gemini-cli"
+        );
+        let ours = gemini_cli_hook_command(&exe(), cfg!(windows));
+        let settings = read_json(&path);
+        let hooks_of = |s: &Value, event: &str| -> Vec<Value> {
+            s["hooks"][event]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|g| g["hooks"].as_array().unwrap().clone())
+                .collect()
+        };
+        for event in ["BeforeAgent", "BeforeTool", "AfterTool", "AfterAgent"] {
+            let mine: Vec<_> = hooks_of(&settings, event)
+                .into_iter()
+                .filter(is_gemini_cli_hook)
+                .collect();
+            assert_eq!(mine.len(), 1, "{event}");
+            assert_eq!(mine[0]["command"], ours.as_str(), "{event}");
+            assert_eq!(mine[0]["name"], "hindsight", "{event}");
+            assert_eq!(mine[0]["type"], "command", "{event}");
+        }
+        // Yours stay, first; the rest of the file is as it was.
+        assert_eq!(
+            hooks_of(&settings, "BeforeTool")[0]["command"],
+            "./security.sh"
+        );
+        let after_agent = hooks_of(&settings, "AfterAgent");
+        assert_eq!(after_agent[0]["command"], "./notify.sh");
+        assert_eq!(after_agent[1]["command"], "./notes.sh");
+        assert_eq!(
+            settings["hooks"]["SessionEnd"],
+            theirs["hooks"]["SessionEnd"]
+        );
+        assert_eq!(settings["theme"], "Dracula");
+        assert_eq!(settings["mcpServers"], theirs["mcpServers"]);
+        // The file as it was before Hindsight is kept, once.
+        assert_eq!(
+            std::fs::read_to_string(dir.join("settings.json.before-hindsight")).unwrap(),
+            theirs.to_string()
+        );
+
+        // Connecting again changes nothing, not even the file's bytes.
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(
+            connect_gemini_cli_hooks(&dir, true, &exe()).unwrap(),
+            Outcome::AlreadyConnected
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+
+        // A moved daemon is updated in place, with no second copy.
+        let moved = PathBuf::from(r"D:\Hindsight\hindsight-daemon.exe");
+        connect_gemini_cli_hooks(&dir, true, &moved).unwrap();
+        let settings = read_json(&path);
+        let moved_command = gemini_cli_hook_command(&moved, cfg!(windows));
+        for event in ["BeforeAgent", "BeforeTool", "AfterTool", "AfterAgent"] {
+            let mine: Vec<_> = hooks_of(&settings, event)
+                .into_iter()
+                .filter(is_gemini_cli_hook)
+                .collect();
+            assert_eq!(mine.len(), 1, "{event}");
+            assert_eq!(mine[0]["command"], moved_command.as_str(), "{event}");
+        }
+
+        // An older hook of ours without a name is replaced too, not doubled.
+        let mut old = read_json(&path);
+        old["hooks"]["AfterTool"][0]["hooks"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("name");
+        std::fs::write(&path, old.to_string()).unwrap();
+        connect_gemini_cli_hooks(&dir, true, &moved).unwrap();
+        assert_eq!(
+            hooks_of(&read_json(&path), "AfterTool")
+                .iter()
+                .filter(|h| is_gemini_cli_hook(h))
+                .count(),
+            1
+        );
+
+        // Disconnecting takes ours and nothing else, and does it twice without complaint.
+        let outcome = disconnect_gemini_cli_hooks(&dir, true).unwrap();
+        assert!(matches!(outcome, Outcome::Disconnected(_)), "{outcome:?}");
+        assert_eq!(read_json(&path), theirs);
+        assert_eq!(
+            disconnect_gemini_cli_hooks(&dir, true).unwrap(),
+            Outcome::NotConnected
+        );
+
+        // A settings file we can't read (Gemini CLI allows comments in it) is left alone.
+        let commented = "{\n  // my theme\n  \"theme\": \"Dracula\"\n}\n";
+        std::fs::write(&path, commented).unwrap();
+        assert!(connect_gemini_cli_hooks(&dir, true, &exe()).is_err());
+        assert!(disconnect_gemini_cli_hooks(&dir, true).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), commented);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn gemini_cli_and_antigravity_share_a_folder_and_leave_each_others_files_alone() {
+        let all = ["BeforeAgent", "BeforeTool", "AfterTool", "AfterAgent"];
+        let gemini = temp_dir("both");
+        let settings = gemini.join("settings.json");
+        let config = gemini.join("config");
+        let agy_hooks = config.join("hooks.json");
+        let cli_installed = |dir: &Path| gemini_cli_installed(dir, false);
+
+        // Antigravity alone: its folders are there, and that isn't Gemini CLI.
+        std::fs::create_dir_all(gemini.join("antigravity-ide")).unwrap();
+        std::fs::create_dir_all(gemini.join("antigravity-cli")).unwrap();
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::create_dir_all(gemini.join("bin")).unwrap();
+        assert!(antigravity_installed(&gemini, false));
+        assert!(!cli_installed(&gemini));
+        assert_eq!(
+            connect_gemini_cli_hooks(&gemini, cli_installed(&gemini), &exe()).unwrap(),
+            Outcome::NotInstalled
+        );
+        assert!(
+            !settings.exists(),
+            "Gemini CLI's file made for Antigravity alone"
+        );
+        let theirs_agy = serde_json::json!({
+            "lint-checker": { "PostToolUse": [{ "matcher": "run_command", "hooks": [{ "command": "./lint.sh" }] }] }
+        });
+        std::fs::write(&agy_hooks, theirs_agy.to_string()).unwrap();
+        let outcome = connect_antigravity_hooks(&gemini, true, &exe()).unwrap();
+        assert!(matches!(outcome, Outcome::Connected(_)), "{outcome:?}");
+        let agy_after_connect = std::fs::read(&agy_hooks).unwrap();
+        // Disconnecting Gemini CLI from an Antigravity-only folder touches nothing.
+        assert_eq!(
+            disconnect_gemini_cli_hooks(&gemini, false).unwrap(),
+            Outcome::NotInstalled
+        );
+        assert_eq!(std::fs::read(&agy_hooks).unwrap(), agy_after_connect);
+
+        // Both: Gemini CLI has run too, and has hooks of its own.
+        let theirs_cli = serde_json::json!({
+            "theme": "Dracula",
+            "hooks": { "AfterTool": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "./audit.sh" }] }] }
+        });
+        std::fs::write(&settings, theirs_cli.to_string()).unwrap();
+        assert!(cli_installed(&gemini));
+        assert!(antigravity_installed(&gemini, false));
+        let outcome = connect_gemini_cli_hooks(&gemini, true, &exe()).unwrap();
+        assert!(matches!(outcome, Outcome::Connected(_)), "{outcome:?}");
+        // Antigravity's file didn't change a byte, and Gemini CLI's names only its events.
+        assert_eq!(std::fs::read(&agy_hooks).unwrap(), agy_after_connect);
+        let cli = read_json(&settings);
+        assert!(cli.get("hindsight").is_none());
+        assert_eq!(cli["hooks"].as_object().unwrap().len(), all.len());
+        let agy = read_json(&agy_hooks);
+        assert_eq!(agy["lint-checker"], theirs_agy["lint-checker"]);
+        assert!(agy["hindsight"]["Stop"][0]["command"]
+            .as_str()
+            .unwrap()
+            .contains("antigravity-agent"));
+        // Each reconnects without touching the other.
+        let cli_bytes = std::fs::read(&settings).unwrap();
+        assert_eq!(
+            connect_antigravity_hooks(&gemini, true, &exe()).unwrap(),
+            Outcome::AlreadyConnected
+        );
+        assert_eq!(
+            connect_gemini_cli_hooks(&gemini, true, &exe()).unwrap(),
+            Outcome::AlreadyConnected
+        );
+        assert_eq!(std::fs::read(&settings).unwrap(), cli_bytes);
+        assert_eq!(std::fs::read(&agy_hooks).unwrap(), agy_after_connect);
+
+        // Disconnecting one leaves the other exactly as it was.
+        let outcome = disconnect_gemini_cli_hooks(&gemini, true).unwrap();
+        assert!(matches!(outcome, Outcome::Disconnected(_)), "{outcome:?}");
+        assert_eq!(read_json(&settings), theirs_cli);
+        assert_eq!(std::fs::read(&agy_hooks).unwrap(), agy_after_connect);
+        connect_gemini_cli_hooks(&gemini, true, &exe()).unwrap();
+        let cli_bytes = std::fs::read(&settings).unwrap();
+        let outcome = disconnect_antigravity_hooks(&gemini, true).unwrap();
+        assert!(matches!(outcome, Outcome::Disconnected(_)), "{outcome:?}");
+        assert_eq!(read_json(&agy_hooks), theirs_agy);
+        assert_eq!(std::fs::read(&settings).unwrap(), cli_bytes);
+
+        // Gemini CLI alone: nothing of Antigravity's is there, and none is made.
+        let alone = temp_dir("cli-alone");
+        std::fs::write(alone.join("settings.json"), "{}").unwrap();
+        assert!(gemini_cli_installed(&alone, false));
+        assert!(!antigravity_installed(&alone, false));
+        connect_gemini_cli_hooks(&alone, true, &exe()).unwrap();
+        assert!(!antigravity_installed(&alone, false));
+        assert!(!alone.join("config").exists());
+        assert_eq!(
+            connect_antigravity_hooks(&alone, antigravity_installed(&alone, false), &exe())
+                .unwrap(),
+            Outcome::NotInstalled
+        );
+        // Its command alone, before it has ever run, is enough.
+        assert!(gemini_cli_installed(&temp_dir("empty"), true));
+        let _ = std::fs::remove_dir_all(&gemini);
+        let _ = std::fs::remove_dir_all(&alone);
     }
 
     #[test]

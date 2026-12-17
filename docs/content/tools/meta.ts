@@ -10,6 +10,7 @@ export default defineMeta({
     "codex",
     "cursor",
     "antigravity",
+    "gemini-cli",
     "opencode",
     "t3-code",
     "vscode",

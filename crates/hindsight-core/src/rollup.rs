@@ -11,7 +11,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::app;
 use crate::attention::{self, AttentionConfig, CreditKind, CreditedInterval};
-use crate::event::{CheckinKind, ANTIGRAVITY_AGENT, CODEX, CURSOR_AGENT, OPENCODE, ZED_AGENT};
+use crate::event::{
+    CheckinKind, ANTIGRAVITY_AGENT, CODEX, CURSOR_AGENT, GEMINI_CLI, OPENCODE, ZED_AGENT,
+};
 use crate::pricing::Tokens;
 use crate::{recap, Event, EventKind, Source};
 use chrono::{DateTime, Duration, Utc};
@@ -362,6 +364,7 @@ fn tool_label(source: &Source) -> String {
         Source::Other(name) if name == CODEX => "Codex".into(),
         Source::Other(name) if name == CURSOR_AGENT => "Cursor agent".into(),
         Source::Other(name) if name == ANTIGRAVITY_AGENT => "Antigravity agent".into(),
+        Source::Other(name) if name == GEMINI_CLI => "Gemini CLI".into(),
         Source::Other(name) => name.clone(),
     }
 }

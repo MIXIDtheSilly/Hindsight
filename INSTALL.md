@@ -64,6 +64,8 @@ Setup comes back if this computer is ever signed out, and you can run it again a
   - **OpenCode**: the plugin is put in `~/.config/opencode/plugins/hindsight`.
   - **VS Code, Cursor and Antigravity IDE**: the Hindsight extension is installed.
   - **Cursor's agent and Tab**: hooks are added to `~/.cursor/hooks.json`.
+  - **Gemini CLI**: hooks named `hindsight` are added to `~/.gemini/settings.json` (or
+    `$GEMINI_CLI_HOME/.gemini`), next to yours. Nothing to trust.
   - **Antigravity's agent** (the app, the IDE and the `agy` CLI): hooks are added to
     `~/.gemini/config/hooks.json`.
   - **Zed**: the daemon's path is saved where the Hindsight Zed extension looks for it. The
@@ -109,13 +111,13 @@ Logs are in the data directory (`%LOCALAPPDATA%\hackclub\hindsight\data` on Wind
 
 - `daemon.log`: what the background daemon did
 - `connect.log`: what was connected at the last start
-- `emit.log`: problems recording a Claude Code, Codex, Cursor, Antigravity or OpenCode event
+- `emit.log`: problems recording a Claude Code, Codex, Cursor, Antigravity, Gemini CLI or OpenCode event
 - `update.log`: what the app's updater did
 
 ## Uninstall
 
 **Windows**: *Settings → Apps → Installed apps → Hindsight → Uninstall*. It stops Hindsight,
-removes it from login, and takes the Claude Code, Codex, Cursor and Antigravity hooks, the OpenCode
+removes it from login, and takes the Claude Code, Codex, Cursor, Gemini CLI and Antigravity hooks, the OpenCode
 plugin and the editor extension out again. Your recorded history and device login stay in the data directory,
 unless you tick **Delete the application data**.
 

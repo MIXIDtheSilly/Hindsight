@@ -111,9 +111,11 @@ Each agent reaches Hindsight through its own hooks or log files. In every case t
 
 **Antigravity.** The daemon reads the conversation transcript for step types, times, token counts and the model. Your prompts count for a length and a hash. A failed tool's error is checked only for whether it's empty.
 
+**Gemini CLI.** The same hook payloads as Claude Code: a prompt becomes a length and a hash, and a tool call becomes its name, how long it took (from the time between its two hooks), whether it failed, a hash of the file path, the language, and lines added and removed. A failed call's error is only checked for being there. When a run finishes, the daemon reads the session's chat file for the token counts, the model id and how many characters the agent wrote, and the first line of it to see whether the session is a subagent's. To tell a headless `gemini -p` from you, the daemon looks at the command line of the `gemini` process that runs the hook, once per session, for `-p` or `--prompt`, and keeps only the yes or no.
+
 **Zed's own agent.** It has no hooks, so the daemon reads Zed's saved threads, read-only. A prompt becomes a length and a hash. A tool call becomes its name, line counts and a hash of the file's path.
 
-Prompts that nobody typed don't count as prompts. That covers background-task notices Claude Code feeds itself, a Codex subagent's task, and anything sent to a headless `claude -p` or `codex exec`. They start an agent run and nothing else.
+Prompts that nobody typed don't count as prompts. That covers background-task notices Claude Code feeds itself, a Codex subagent's task, and anything sent to a headless `claude -p`, `codex exec` or `gemini -p`, and a Gemini CLI subagent's task. They start an agent run and nothing else.
 
 ## Byte
 

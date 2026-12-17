@@ -111,6 +111,10 @@ pub fn agent_from_env(is_set: impl Fn(&str) -> bool) -> Option<Source> {
         Some(Source::cursor_agent())
     } else if is_set("ANTIGRAVITY_CONVERSATION_ID") {
         Some(Source::antigravity_agent())
+    } else if is_set("GEMINI_CLI") {
+        // Gemini CLI puts `GEMINI_CLI=1` in the environment of its shell tool, not of its
+        // hooks. Antigravity is checked first: its shell descends from Gemini CLI's.
+        Some(Source::gemini_cli())
     } else {
         None
     }
@@ -366,6 +370,15 @@ mod tests {
             Some(Source::antigravity_agent())
         );
         assert_eq!(agent_from_env(with(&["ANTIGRAVITY_VSCODE_HOST"])), None);
+        // Gemini CLI's shell tool; Antigravity's own variables win over it.
+        assert_eq!(
+            agent_from_env(with(&["GEMINI_CLI"])),
+            Some(Source::gemini_cli())
+        );
+        assert_eq!(
+            agent_from_env(with(&["GEMINI_CLI", "ANTIGRAVITY_CONVERSATION_ID"])),
+            Some(Source::antigravity_agent())
+        );
     }
 
     #[test]
