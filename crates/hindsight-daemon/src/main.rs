@@ -288,12 +288,10 @@ fn emit(source: &str) -> Result<()> {
             var("CLAUDE_CODE_ENTRYPOINT").as_deref(),
         );
     }
-    // Codex's transcript says whether this is a headless `codex exec`; only a prompt needs it.
+    // Codex's transcript, or its lack of one, says whether a program sent the prompt; only a
+    // prompt needs it.
     if source == Source::codex() && input.hook_event_name.as_deref() == Some("UserPromptSubmit") {
-        input.headless = input
-            .transcript_path
-            .as_deref()
-            .is_some_and(|p| codex::is_headless(std::path::Path::new(p)));
+        input.headless = codex::prompt_is_headless(input.transcript_path.as_deref());
     }
 
     let db = Db::open(&cfg.db_path())?;
