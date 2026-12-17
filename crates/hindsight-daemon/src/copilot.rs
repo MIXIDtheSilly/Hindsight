@@ -414,7 +414,7 @@ struct RunUsage {
 /// The usage in `bytes`, which start at byte `base` of the log. A line that isn't complete
 /// yet is left for the next read, and one that isn't JSON is skipped. With `from_last_prompt`
 /// (a first read of a session, whose log may go back before the run) only what follows the
-/// last `user.message` counts.
+/// last `user.message` counts, and a stopped run has only what followed its own.
 ///
 /// Copilot counts cached tokens inside `inputTokens` (a call with `cacheWriteTokens` of 16863
 /// has an `inputTokens` of 16866), while Hindsight keeps them apart, as Anthropic counts them.
@@ -433,12 +433,12 @@ fn parse_usage(bytes: &[u8], base: u64, from_last_prompt: bool) -> RunUsage {
         };
         let data = e.get("data");
         match e.get("type").and_then(Value::as_str) {
+            // What came before a prompt is an earlier run's. The runs stopped before it are
+            // kept: those are told apart by when they stopped (see `stopped_runs`).
             Some("user.message") if from_last_prompt => {
-                let next = out.next_offset;
-                out = RunUsage {
-                    next_offset: next,
-                    ..RunUsage::default()
-                };
+                out.tokens = Tokens::default();
+                out.model = None;
+                out.reply_chars = 0;
             }
             Some("abort") => {
                 let at = e
@@ -565,7 +565,9 @@ fn stopped_runs_in(
         ),
     };
     let from = stored.unwrap_or(0);
-    let parsed = parse_usage(&read_from(&path, from)?, from, false);
+    // Read from the start, a stopped run used only what followed its own prompt, not what
+    // the session's earlier runs did before Hindsight was looking.
+    let parsed = parse_usage(&read_from(&path, from)?, from, stored.is_none());
     let last = parsed.stopped.last()?.next_offset;
     db.kv_set(&key, &last.to_string()).ok()?;
     Some(
@@ -1036,7 +1038,12 @@ mod tests {
         let mut before = before;
         before.meta.session_hash = Some(h.hash("5e55-1011"));
         seen.insert_event(&before).unwrap();
-        assert_eq!(stopped_runs_in(&seen, &h, &prompt, &dir).unwrap().len(), 1);
+        let first_read = stopped_runs_in(&seen, &h, &prompt, &dir).unwrap();
+        assert_eq!(first_read.len(), 1);
+        // Read from the log's start, the stopped run is only what followed its prompt: not
+        // the earlier run's tokens and replies, which no run recorded here used.
+        let u = &first_read[0].usage;
+        assert_eq!((u.input, u.output, u.reply_chars), (500, 50, Some(8)));
         let _ = std::fs::remove_dir_all(dir);
     }
 
