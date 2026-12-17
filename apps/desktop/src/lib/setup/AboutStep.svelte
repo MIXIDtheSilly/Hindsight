@@ -2,6 +2,7 @@
   import { setProfile, type ProfileChange } from '$lib/api';
   import { keepProfile, preview, profile, reachable, signedIn, wait } from '$lib/settings/account.svelte';
   import { countries, localZone, timeIn, zoneCity, zones } from '$lib/settings/places';
+  import Select from '$lib/settings/Select.svelte';
   import { go, next, say } from './flow.svelte';
 
   const p = $derived(profile());
@@ -70,8 +71,11 @@
     }
   }
 
-  const allCountries = countries();
-  const allZones = zones();
+  const countryOptions = [{ value: '', label: 'Not set' }, ...countries().map((c) => ({ value: c.code, label: c.name }))];
+  const zoneOptions = [
+    { value: '', label: 'Each computer’s own clock' },
+    ...zones().map((g) => ({ label: g.region, options: g.zones.map((z) => ({ value: z.id, label: z.label })) }))
+  ];
 </script>
 
 <form class="su-step" aria-labelledby="about-h" onsubmit={save} novalidate>
@@ -107,33 +111,13 @@
         </div>
 
         <div class="st-field">
-          <label for="su-country">Country</label>
-          <span class="st-input">
-            <select id="su-country" bind:value={draft.country}>
-              <option value="">Not set</option>
-              {#each allCountries as c (c.code)}
-                <option value={c.code}>{c.name}</option>
-              {/each}
-            </select>
-            <svg class="st-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-          </span>
+          <label for="su-country" id="su-country-label">Country</label>
+          <Select id="su-country" labelledby="su-country-label" bind:value={draft.country} options={countryOptions} />
         </div>
 
         <div class="st-field wide">
-          <label for="su-zone">Time zone</label>
-          <span class="st-input">
-            <select id="su-zone" bind:value={draft.timezone}>
-              <option value="">Each computer’s own clock</option>
-              {#each allZones as g (g.region)}
-                <optgroup label={g.region}>
-                  {#each g.zones as z (z.id)}
-                    <option value={z.id}>{z.label}</option>
-                  {/each}
-                </optgroup>
-              {/each}
-            </select>
-            <svg class="st-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-          </span>
+          <label for="su-zone" id="su-zone-label">Time zone</label>
+          <Select id="su-zone" labelledby="su-zone-label" bind:value={draft.timezone} options={zoneOptions} />
           <span class="st-hint">
             {#if draft.timezone}It’s <span class="mono">{timeIn(draft.timezone)}</span> in {zoneCity(draft.timezone)} right now.{:else}Your days will follow whichever computer you’re on.{/if}
           </span>

@@ -181,8 +181,7 @@
   color: var(--muted);
 }
 
-.st-input input,
-.st-input select {
+.st-input input {
   flex: 1;
   width: 100%;
   min-width: 0;
@@ -193,17 +192,6 @@
   background: transparent;
   color: inherit;
   font-size: 15px;
-}
-
-.st-input select {
-  appearance: none;
-  cursor: pointer;
-}
-
-.st-input select option,
-.st-input select optgroup {
-  background: var(--raised);
-  color: var(--ink);
 }
 
 .st-input .st-prefix {
@@ -217,6 +205,93 @@
   flex-shrink: 0;
   color: var(--muted);
   pointer-events: none;
+}
+
+/* A dropdown's list, ours rather than the system's (SummaryPicker, Select). Each places it. */
+.st-menu {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  outline: 0;
+  animation: st-menu-in 140ms var(--ease-enter) both;
+}
+
+.st-menu.up {
+  animation-name: st-menu-in-up;
+}
+
+.st-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.st-option.active {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.st-option-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.st-option-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.st-option-hint {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.st-option-check {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.st-menu-rule {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+@keyframes st-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+@keyframes st-menu-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-menu {
+    animation: none;
+  }
 }
 
 .st-field-error {
