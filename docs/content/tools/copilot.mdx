@@ -1,0 +1,92 @@
+---
+title: GitHub Copilot
+description: Copilot's agent, in VS Code's agent mode and in the Copilot CLI, reports through one hooks file. Here's what it installs and sees.
+sidebar:
+  order: 5
+---
+
+Copilot's agent is one connection for two places: agent mode in VS Code, and the Copilot CLI. Both run the same hooks,
+so Hindsight adds one hooks file and sees both. Your own typing and diff reviews in VS Code are still the job of the
+[Hindsight extension](/tools/vscode). Hindsight sets this up on its own, and nothing needs trusting or approving.
+
+Copilot counts as installed once `~/.copilot` exists (the CLI makes it), or VS Code has the Copilot Chat extension. A
+fresh install is picked up the next time Hindsight starts.
+
+**Copilot's hooks are in preview**, and GitHub and Microsoft may still change them. If an update breaks something,
+the worst case is that Copilot's runs stop showing up. Nothing else about your tracking changes.
+
+## What gets installed
+
+One file: `hooks/hindsight.json` in Copilot's folder, which is `~/.copilot`, or `$COPILOT_HOME` if you set it (on
+Windows, `C:\Users\you\.copilot\hooks\hindsight.json`). Copilot runs every `.json` file in that folder, so Hindsight
+owns this one file and never edits yours. It adds one hook to each of five events:
+
+| Event | What Hindsight does with it |
+| --- | --- |
+| `UserPromptSubmit` | Records your prompt and the start of a run |
+| `PostToolUse` | Records a tool call |
+| `PostToolUseFailure` | Records a tool call that failed |
+| `Stop` | Ends the run, with the model and tokens when VS Code saved them |
+| `SessionEnd` | Records that you stopped the agent, when Copilot says the session was aborted |
+
+Each entry has a `bash` command and a `powershell` command with the daemon's full path, and a timeout between 3 and 10
+seconds:
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "type": "command",
+        "bash": "\"C:/Users/you/AppData/Local/Hindsight/hindsight-daemon.exe\" emit --source copilot",
+        "powershell": "& 'C:\\Users\\you\\AppData\\Local\\Hindsight\\hindsight-daemon.exe' emit --source copilot",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}
+```
+
+If a file called `hindsight.json` is already there and isn't Hindsight's, the connect line says `skipped` and nothing
+is touched.
+
+## What Hindsight sees
+
+- **Your prompts.** A length and a keyed hash. A subagent's task isn't yours: it starts a run but doesn't count as a
+  prompt.
+- **Runs.** A prompt starts one and `Stop` ends it. If Copilot says the session was aborted, the run is marked as
+  stopped by you.
+- **Tool calls.** The tool, and whether it failed. For file edits it counts lines added and removed from the edit
+  itself, takes the language from the extension and keeps a hashed path. Copilot doesn't say how long a tool took, so
+  there's no duration.
+- **Model, tokens and reply length (VS Code only).** Copilot's hooks carry none of these. When a run stops, the daemon
+  reads the chat VS Code saved for that session, read-only, for the last request's model, token counts and how many
+  characters of reply it showed. It keeps those numbers and nothing else from the chat. The Copilot CLI saves no such
+  file, so its runs have no tokens.
+
+A tool's result and a failure's error message are never read. See [what is recorded](/privacy/what-is-recorded#copilot)
+for the whole list.
+
+## Things to know
+
+- **Which VS Code agent.** The hooks work with VS Code's Copilot agent sessions. The older Local agent, which VS Code is
+  retiring, finds hooks in its own places and isn't connected by this file.
+- **Commits.** Copilot doesn't set an environment variable that marks its shell, so Hindsight can't tell a commit made
+  from Copilot's terminal tool from one you made. It counts as yours. See [Commits](/tools#commits).
+- **Prompts typed for you.** Copilot doesn't say whether a person typed a prompt. A prompt sent to a headless
+  `copilot -p` counts like any other prompt.
+
+## Check that it's working
+
+Send Copilot's agent a prompt and look for it on the timeline on your [Today page](/dashboard/today). From a terminal,
+`hindsight-daemon status` shows the event count growing. The connection also shows as "Copilot" in Settings > Setup.
+
+## Disconnect
+
+```powershell
+hindsight-daemon disconnect
+```
+
+This deletes `hooks/hindsight.json` from Copilot's folder, if it's Hindsight's. It comes back at Hindsight's next
+start unless you uninstall Hindsight.

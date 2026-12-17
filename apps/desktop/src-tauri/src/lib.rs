@@ -778,7 +778,8 @@ struct ToolSetup {
 }
 
 /// The tools `connect` prints, longest first so `Cursor agent` isn't read as `Cursor`.
-const CONNECT_TOOLS: [&str; 9] = [
+const CONNECT_TOOLS: [&str; 10] = [
+    "Copilot",
     "Antigravity agent",
     "Cursor agent",
     "Antigravity",
@@ -1322,6 +1323,7 @@ mod tests {
             "Cursor            not installed",
             "Cursor agent      not installed",
             "Antigravity agent failed: permission denied",
+            r"Copilot           connected: hooks added to C:\Users\x\.copilot\hooks\hindsight.json",
             "something else",
         ]
         .join("\n");
@@ -1338,6 +1340,7 @@ mod tests {
                 ("Cursor", "missing"),
                 ("Cursor agent", "missing"),
                 ("Antigravity agent", "failed"),
+                ("Copilot", "connected"),
             ]
         );
         assert_eq!(got[6].detail.as_deref(), Some("permission denied"));

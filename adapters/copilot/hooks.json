@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "hooks": {
+    "UserPromptSubmit": [
+      { "type": "command", "bash": "hindsight-daemon emit --source copilot", "powershell": "hindsight-daemon emit --source copilot", "timeoutSec": 5 }
+    ],
+    "PostToolUse": [
+      { "type": "command", "bash": "hindsight-daemon emit --source copilot", "powershell": "hindsight-daemon emit --source copilot", "timeoutSec": 5 }
+    ],
+    "PostToolUseFailure": [
+      { "type": "command", "bash": "hindsight-daemon emit --source copilot", "powershell": "hindsight-daemon emit --source copilot", "timeoutSec": 5 }
+    ],
+    "Stop": [
+      { "type": "command", "bash": "hindsight-daemon emit --source copilot", "powershell": "hindsight-daemon emit --source copilot", "timeoutSec": 10 }
+    ],
+    "SessionEnd": [
+      { "type": "command", "bash": "hindsight-daemon emit --source copilot", "powershell": "hindsight-daemon emit --source copilot", "timeoutSec": 3 }
+    ]
+  }
+}

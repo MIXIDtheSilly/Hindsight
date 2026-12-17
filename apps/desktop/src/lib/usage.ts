@@ -178,6 +178,7 @@ const agentNames: Record<string, string> = {
   codex: 'Codex',
   cursor_agent: 'Cursor',
   antigravity_agent: 'Antigravity',
+  copilot: 'Copilot',
   zed_agent: 'Zed',
   opencode: 'OpenCode'
 };

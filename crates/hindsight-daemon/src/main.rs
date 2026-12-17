@@ -24,6 +24,7 @@ mod byte;
 mod codex;
 mod config;
 mod connect;
+mod copilot;
 mod cursor;
 mod db;
 mod editor;
@@ -275,10 +276,20 @@ fn emit(source: &str) -> Result<()> {
     } else {
         None
     };
+    // Copilot's tools and events are renamed to Claude Code's (see `copilot`). It reads a
+    // hook's stdout only to act on a JSON answer, and an empty one is the safe answer.
+    let copilot_payload = if source == Source::copilot() {
+        Some(serde_json::from_str::<serde_json::Value>(&raw).context("parsing hook JSON")?)
+    } else {
+        None
+    };
     let mut input: hook::HookInput = match (&cursor_payload, &antigravity_payload) {
         (Some(v), _) => cursor::translate(v),
         (_, Some(v)) => antigravity::translate(v),
-        _ => serde_json::from_str(&raw).context("parsing hook JSON")?,
+        _ => match &copilot_payload {
+            Some(v) => copilot::translate(v),
+            None => serde_json::from_str(&raw).context("parsing hook JSON")?,
+        },
     };
     // Hooks inherit Claude Code's environment, which says whether the session is headless.
     if source == Source::ClaudeCode {
@@ -306,6 +317,11 @@ fn emit(source: &str) -> Result<()> {
         if let (false, Some(p)) = (lines.is_empty(), cursor::tab_project(v)) {
             db.insert_ai_lines(&p, &lines, now)?;
         }
+    }
+    // Copilot's hooks carry no model or tokens: at the end of a run they're read from the
+    // chat VS Code saved, when there is one.
+    if copilot_payload.is_some() && input.hook_event_name.as_deref() == Some("Stop") {
+        input.agent_usage = copilot::run_usage(&db, &hasher, &input);
     }
     // Antigravity's prompts and tokens are in its transcript.
     let mut from_transcript = Vec::new();

@@ -52,6 +52,7 @@ It only touches tools that are on your computer. It writes nothing if a tool is 
 | --- | --- |
 | Claude Code | Hooks merged into `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR`). The first time, your original is saved as `settings.json.before-hindsight`. Needs `~/.claude` to exist, so run Claude Code once first. |
 | Codex | Hooks merged into `hooks.json` in `$CODEX_HOME`, or `~/.codex`. |
+| Copilot | A hooks file of Hindsight's own, `hooks/hindsight.json` in `~/.copilot` (or `$COPILOT_HOME`). Written only if Copilot is installed, and never merged into your own hooks files. |
 | Cursor agent | Hooks merged into `~/.cursor/hooks.json`. |
 | Antigravity agent | A `hindsight` entry in `~/.gemini/config/hooks.json`. |
 | OpenCode | A plugin in `~/.config/opencode/plugins/hindsight` (under `$XDG_CONFIG_HOME` if you set it), plus a `daemon-path` file that names the tracker. |
