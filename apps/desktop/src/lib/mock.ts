@@ -420,8 +420,7 @@ export const snapshots: Snapshot[] = [
 
 export const connections = [
   { name: 'Claude Code', detail: 'Hooks installed', connected: true },
-  { name: 'VS Code', detail: 'Typing and diff review', connected: true },
-  { name: 'Browser extension', detail: 'Research on allowlisted dev sites', connected: false }
+  { name: 'VS Code', detail: 'Typing and diff review', connected: true }
 ];
 
 /** Today's recap as the daemon returns it, for the browser preview. */

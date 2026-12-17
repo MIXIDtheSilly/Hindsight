@@ -112,6 +112,9 @@ pub enum EventKind {
     EditorActivity,
     DiffReviewed,
     CheckinAnswered,
+    /// Research in a browser, from a WakaTime browser plugin. No longer recorded or counted:
+    /// visiting a site says nothing about working on the project. Still parsed, so events
+    /// recorded before can be read.
     BrowserResearch,
     Commit,
     /// Keyboard or mouse input while an agent app (terminal, editor, Claude) was the focused
@@ -135,7 +138,6 @@ impl EventKind {
                 | EventKind::EditorActivity
                 | EventKind::DiffReviewed
                 | EventKind::CheckinAnswered
-                | EventKind::BrowserResearch
                 | EventKind::Commit
                 | EventKind::UserActive
         )
@@ -164,8 +166,9 @@ pub enum CheckinKind {
 }
 
 /// Privacy-safe event metadata. There is deliberately **no** field that can hold prompt
-/// text, code, file contents or file paths. Unknown fields are rejected on deserialize
-/// so a buggy producer cannot smuggle content through.
+/// text, code or file contents. A file's path travels only inside its project
+/// ([`Self::file_path`]). Unknown fields are rejected on deserialize so a buggy producer
+/// cannot smuggle content through.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EventMeta {
@@ -192,6 +195,12 @@ pub struct EventMeta {
     /// Keyed hash of the entity (file path, URL) the event touched.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entity_hash: Option<String>,
+    /// The file the event touched, relative to its project's root (`src/lib.rs`), with `/`
+    /// between folders. Only on tool calls and editor events, and only for a file inside
+    /// the project: a path outside it is never sent. Reviewers see how long you spent in
+    /// each file. See [`Event::check_file_path`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_path: Option<String>,
     /// Programming language, if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -282,6 +291,21 @@ pub struct EventMeta {
 pub const MAX_CHECKIN_TEXT_CHARS: usize = 4_000;
 /// Longest git branch name, in characters.
 pub const MAX_BRANCH_CHARS: usize = 120;
+/// Longest file path inside a project, in characters.
+pub const MAX_FILE_PATH_CHARS: usize = 512;
+
+/// Whether `path` is a path inside a project as [`EventMeta::file_path`] holds it: relative,
+/// `/` between folders, no `.` or `..` and no empty folder names, no drive, no control
+/// characters or backslashes, at most [`MAX_FILE_PATH_CHARS`].
+pub fn is_project_path(path: &str) -> bool {
+    let count = path.chars().count();
+    let first = path.split('/').next().unwrap_or_default();
+    let is_drive = first.len() == 2 && first.ends_with(':');
+    (1..=MAX_FILE_PATH_CHARS).contains(&count)
+        && !is_drive
+        && !path.chars().any(|c| c.is_control() || c == '\\')
+        && path.split('/').all(|p| !matches!(p, "" | "." | ".."))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Event {
@@ -341,7 +365,7 @@ impl Event {
     }
 
     /// Something you *did* to the work, not just a sign you were there: a prompt, an edit,
-    /// a review, an answer to Byte, research, your own commit. Keyboard and mouse input
+    /// a review, an answer to Byte, your own commit. Keyboard and mouse input
     /// ([`EventKind::UserActive`]) only shows presence: scrolling the agent's output or
     /// wiggling the mouse keeps the attention window open, but can't earn time on its own
     /// for long (see [`crate::attention::AttentionConfig::contribution_within`]).
@@ -359,6 +383,7 @@ impl Event {
     pub fn check_text(&self) -> Result<(), &'static str> {
         self.check_git_fields()?;
         self.check_receipt()?;
+        self.check_file_path()?;
         let m = &self.meta;
         if (m.tool_failed.is_some() || m.interrupted.is_some()) && self.kind != EventKind::ToolUsed
         {
@@ -411,6 +436,25 @@ impl Event {
         }
         if text.chars().count() > MAX_CHECKIN_TEXT_CHARS {
             return Err("text is too long (max 4000 characters)");
+        }
+        Ok(())
+    }
+
+    /// A file's path only on tool calls and editor events, and only inside its project
+    /// ([`is_project_path`]).
+    fn check_file_path(&self) -> Result<(), &'static str> {
+        let Some(path) = &self.meta.file_path else {
+            return Ok(());
+        };
+        let ok_kind = matches!(
+            self.kind,
+            EventKind::ToolUsed | EventKind::EditorActivity | EventKind::DiffReviewed
+        );
+        if !ok_kind {
+            return Err("only tool calls and editor events may name a file");
+        }
+        if !is_project_path(path) {
+            return Err("a file path must be relative to its project, with / between folders");
         }
         Ok(())
     }
@@ -737,10 +781,55 @@ mod tests {
             EditorActivity,
             DiffReviewed,
             CheckinAnswered,
-            BrowserResearch,
             Commit,
         ] {
             assert_ne!(k.is_human_signal(), k.is_agent_signal(), "{k:?}");
         }
+    }
+
+    #[test]
+    fn file_paths_stay_inside_the_project() {
+        let with = |kind, path: &str| {
+            let mut e = Event::new(Utc::now(), Source::ClaudeCode, kind);
+            e.meta.file_path = Some(path.into());
+            e.check_text()
+        };
+        for ok in [
+            "src/lib.rs",
+            "README.md",
+            ".github/workflows/ci.yml",
+            "a b/c:d.txt",
+        ] {
+            assert_eq!(with(EventKind::ToolUsed, ok), Ok(()), "{ok}");
+        }
+        assert!(with(EventKind::EditorActivity, "src/lib.rs").is_ok());
+        assert!(with(EventKind::DiffReviewed, "src/lib.rs").is_ok());
+        for bad in [
+            "",
+            "/etc/passwd",
+            "C:/Users/me/x.rs",
+            "c:",
+            "src\\lib.rs",
+            "../secrets.txt",
+            "src/../../x",
+            "./src/lib.rs",
+            "src//lib.rs",
+            "src/",
+            "src/\nlib.rs",
+        ] {
+            assert!(with(EventKind::ToolUsed, bad).is_err(), "{bad:?}");
+        }
+        assert!(with(EventKind::ToolUsed, &"a".repeat(MAX_FILE_PATH_CHARS)).is_ok());
+        assert!(with(EventKind::ToolUsed, &"a".repeat(MAX_FILE_PATH_CHARS + 1)).is_err());
+        assert!(with(EventKind::PromptSubmitted, "src/lib.rs").is_err());
+        assert!(with(EventKind::Commit, "src/lib.rs").is_err());
+    }
+
+    #[test]
+    fn browser_research_counts_for_nothing() {
+        let e = Event::new(Utc::now(), Source::Browser, EventKind::BrowserResearch);
+        assert!(!e.is_human_signal());
+        assert!(!e.is_contribution());
+        assert!(!e.kind.is_agent_signal());
     }
 }

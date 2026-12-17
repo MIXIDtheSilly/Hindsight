@@ -880,6 +880,7 @@ mod tests {
                     .as_str()
             )
         );
+        assert_eq!(tool.file_path.as_deref(), Some("src/lib.rs"));
         let fin = &events[3].meta;
         assert_eq!(fin.output_tokens, Some(30));
         assert_eq!(fin.model.as_deref(), Some("claude-sonnet-5-5"));
@@ -889,7 +890,7 @@ mod tests {
         for secret in [
             "secret_function",
             "secret_line",
-            "lib.rs",
+            "/home/me",
             "Secret title",
             "th1",
             "mention",

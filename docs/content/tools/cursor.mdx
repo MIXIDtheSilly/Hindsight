@@ -52,7 +52,7 @@ file when it changes.
 - **Runs.** A prompt starts one. `stop` ends it. If you stopped the agent (Cursor reports `aborted`), the run is
   marked as stopped by you.
 - **Tool calls.** The tool, how long it took, whether it failed. For file edits it counts lines added and removed
-  from the edit itself, takes the language from the extension and keeps a hashed path.
+  from the edit itself, takes the language from the extension and keeps the path inside the project, and a hash of it.
 - **Tokens and model.** Cursor sends the turn's usage with `stop`. Cached input is kept apart from plain input. When
   Cursor's model is "default" (Auto), no model name is recorded.
 - **Tab completions.** Nothing goes on your timeline. The lines you accept are hashed and kept on your computer, so a

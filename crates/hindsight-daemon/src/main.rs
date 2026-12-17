@@ -202,8 +202,10 @@ fn real_main(cli: Cli) -> Result<()> {
                     root.display()
                 ),
             }
-            if let Some(project) = hook::project_from_cwd(&root.to_string_lossy()) {
-                Db::open(&cfg.db_path())?.upsert_repo(&project, &root.to_string_lossy())?;
+            if let Some(project) = git::project_name(&root) {
+                // The main repo's path, even from a worktree (see `git::recorded_root`).
+                let recorded = git::recorded_root(&root);
+                Db::open(&cfg.db_path())?.upsert_repo(&project, &recorded.to_string_lossy())?;
             }
             Ok(())
         }
@@ -439,7 +441,9 @@ pub(crate) fn note_repo(db: &Db, project: &str, cwd: &str) -> Result<()> {
     let Some(root) = git::repo_root(std::path::Path::new(cwd)) else {
         return Ok(());
     };
-    let root_s = root.to_string_lossy().into_owned();
+    // The repo's own path, whichever of its worktrees this is (see `git::recorded_root`); the
+    // hook goes in the repo's shared `hooks/`, so it's checked once for all of them.
+    let root_s = git::recorded_root(&root).to_string_lossy().into_owned();
     if db.repo_root(project)?.as_deref() != Some(root_s.as_str()) {
         db.upsert_repo(project, &root_s)?;
     }
@@ -499,7 +503,9 @@ fn git_hook() -> Result<()> {
     let mut event = git::commit_event(&root, Utc::now(), agent);
     let db = Db::open(&cfg.db_path())?;
     if let Some(p) = &event.project {
-        db.upsert_repo(p, &root.to_string_lossy())?;
+        // `root` is the checkout the commit was made in, which every git command below runs
+        // in; the path kept for the project is the main repo's.
+        db.upsert_repo(p, &git::recorded_root(&root).to_string_lossy())?;
         // Who wrote the lines this commit adds: you, only if you typed them in an editor
         // with the Hindsight extension (it left a keyed hash of each line you typed).
         // Everything else (the agent's edits and shell commands, pastes, generated code)

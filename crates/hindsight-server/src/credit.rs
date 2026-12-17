@@ -12,6 +12,7 @@ use axum::Json;
 use chrono::{DateTime, Duration, DurationRound, Utc};
 use hindsight_core::api::{MinuteBucket, Recap};
 use hindsight_core::attention::{self, AttentionConfig, Device};
+use hindsight_core::files::{self, FileTime};
 use hindsight_core::{recap, Event};
 use serde::Deserialize;
 use sqlx::types::Json as SqlJson;
@@ -182,6 +183,47 @@ pub async fn credited_events(
     let mut conn = pool.acquire().await?;
     let events = load_events(&mut conn, user_id, from, to).await?;
     Ok(events.0.into_iter().map(|(_, e)| e).collect())
+}
+
+/// Credited time per file for `user_id` in `[from, to)` (see [`hindsight_core::files`]),
+/// worked out from their events the way the stored minutes are. Not stored: computed when
+/// asked, so keep the window short. Raw project names that are one project once normalized
+/// ([`project_name`]) are added together; time with no project has `project: None`.
+pub async fn file_time(
+    pool: &PgPool,
+    user_id: Uuid,
+    (from, to): Range,
+    cfg: &AttentionConfig,
+    now: DateTime<Utc>,
+) -> sqlx::Result<Vec<FileTime>> {
+    let mut conn = pool.acquire().await?;
+    let events = load_events(&mut conn, user_id, from - LOOKBEHIND, to + LOOKAHEAD).await?;
+    let (credited, _) = attention::breakdown_devices(&events.tagged(), cfg, now);
+    let files = files::file_time(events.0.iter().map(|(_, e)| e), &credited, (from, to));
+    let mut merged: BTreeMap<(String, Option<String>), (u64, u64)> = BTreeMap::new();
+    for f in files {
+        let slot = merged
+            .entry((project_name(f.project.as_deref()), f.path))
+            .or_default();
+        slot.0 += f.hands_on_s;
+        slot.1 += f.watching_s;
+    }
+    let mut out: Vec<FileTime> = merged
+        .into_iter()
+        .map(|((project, path), (h, w))| FileTime {
+            project: (project != "unknown").then_some(project),
+            path,
+            hands_on_s: h,
+            watching_s: w,
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        a.project
+            .cmp(&b.project)
+            .then(b.total_s().cmp(&a.total_s()))
+            .then(a.path.cmp(&b.path))
+    });
+    Ok(out)
 }
 
 /// Recompute and replace the stored minutes of `user_id` in `ranges`.

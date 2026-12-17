@@ -27,12 +27,12 @@ A reviewer's tool uses the Review API with a key an admin promoted, or an OAuth 
 |---|---|
 | `users:lookup` | Find an account by email, Hack Club id, Slack id or username. Gives the username, Hack Club id, Slack id, time zone, when the account was made, how many computers are signed in, which tools sent events in the last 90 days, and how many flags are open |
 | `review:time` | Your projects (with a repo link if one is set) and credited time per project and window: Hands-on, Watching, Unattended, check-ins. Also how the work went: the share of committed code you typed, lines typed and not typed, rework rounds, failures steered, how much agent code was kept, time per language and commit counts |
-| `review:timeline` | Spans of credited minutes, time per day or hour, and commit markers: time, project, branch, short hash, files changed, lines added, removed and typed, and whether an agent made it |
+| `review:timeline` | Spans of credited minutes, time per day or hour, time per file (the file's path inside its project), and commit markers: time, project, branch, short hash, files changed, lines added, removed and typed, and whether an agent made it |
 | `review:flags` | Whether the account is held, and how many flags it has, by category. Never the checks behind them |
 | `review:events` | A day's events, one by one, with no text |
 | `review:claims` | Freeze a ship's time into a signed claim, and read claims back |
 
-The event timeline is the deepest one. It's built field by field from an allowed list, so a field added to events later never shows up in it by accident. For each event it gives the time, the kind, the tool, whether an agent made it, the app, project, tool name, language, lengths, typed share, deleted keys, line and file counts, duration, whether a tool call failed, interrupts, the check-in kind, the model, output tokens and reply length.
+The event timeline is the deepest one. It's built field by field from an allowed list, so a field added to events later never shows up in it by accident. For each event it gives the time, the kind, the tool, whether an agent made it, the app, project, tool name, the file's path inside its project, language, lengths, typed share, deleted keys, line and file counts, duration, whether a tool call failed, interrupts, the check-in kind, the model, output tokens and reply length.
 
 ## What a reviewer can't open through the API
 
