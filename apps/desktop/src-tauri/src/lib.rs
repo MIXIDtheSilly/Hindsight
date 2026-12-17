@@ -778,11 +778,12 @@ struct ToolSetup {
 }
 
 /// The tools `connect` prints, longest first so `Cursor agent` isn't read as `Cursor`.
-const CONNECT_TOOLS: [&str; 9] = [
+const CONNECT_TOOLS: [&str; 10] = [
     "Antigravity agent",
     "Cursor agent",
     "Antigravity",
     "Claude Code",
+    "Gemini CLI",
     "OpenCode",
     "VS Code",
     "Cursor",
@@ -1322,6 +1323,7 @@ mod tests {
             "Cursor            not installed",
             "Cursor agent      not installed",
             "Antigravity agent failed: permission denied",
+            "Gemini CLI        already connected",
             "something else",
         ]
         .join("\n");
@@ -1338,6 +1340,7 @@ mod tests {
                 ("Cursor", "missing"),
                 ("Cursor agent", "missing"),
                 ("Antigravity agent", "failed"),
+                ("Gemini CLI", "connected"),
             ]
         );
         assert_eq!(got[6].detail.as_deref(), Some("permission denied"));

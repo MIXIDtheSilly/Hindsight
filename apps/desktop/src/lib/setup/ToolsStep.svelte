@@ -89,7 +89,7 @@
     return [
       ok('Claude Code'),
       previewRun > 1 ? ok('Codex') : { tool: 'Codex', state: 'failed', detail: 'hooks.json is locked' },
-      ok('OpenCode'), ok('VS Code'), no('Cursor'), no('Cursor agent'), no('Antigravity'), no('Antigravity agent'), no('Zed')
+      ok('OpenCode'), ok('VS Code'), no('Cursor'), no('Cursor agent'), no('Antigravity'), no('Antigravity agent'), no('Gemini CLI'), no('Zed')
     ];
   }
 
