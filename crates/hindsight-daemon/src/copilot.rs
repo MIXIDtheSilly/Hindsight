@@ -1201,7 +1201,7 @@ mod tests {
             (Some(243), Some(19))
         );
         let stored = serde_json::to_string(&e).unwrap();
-        for secret in [
+        for marker in [
             "PROMPT-SECRET",
             "TRANSFORMED",
             "THINKING",
@@ -1209,7 +1209,7 @@ mod tests {
             "OUTPUT-SECRET",
             "Looking",
         ] {
-            assert!(!stored.contains(secret), "{secret}");
+            assert!(!stored.contains(marker), "{marker} leaked");
         }
 
         // The next run is what the log gained since.
