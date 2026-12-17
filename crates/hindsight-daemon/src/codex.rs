@@ -7,8 +7,9 @@
 //! `token_usage`, so the daemon adds them up per run (in the db's key-value table) and puts
 //! the total on the run's end: `Stop`, or `Interrupt` when you stop it.
 //!
-//! A headless `codex exec` runs the same hooks (once they're trusted). Its prompts come from
-//! a script, not from you, so they start runs but aren't prompts: see [`is_headless`].
+//! A headless `codex exec` runs the same hooks (once they're trusted), and so does a session
+//! an app forks off to ask the model something itself. Their prompts come from a program,
+//! not from you, so they start runs but aren't prompts: see [`prompt_is_headless`].
 //!
 //! **Privacy:** only the token counts and the model id are read from these hooks, and only
 //! the session's `source` from the first line of its transcript.
@@ -26,6 +27,19 @@ use crate::hook::HookInput;
 /// Most bytes read for the transcript's first line, which carries the base instructions
 /// (about 22 kB in Codex 0.172).
 const MAX_FIRST_LINE: u64 = 1024 * 1024;
+
+/// Whether a prompt was sent by a program rather than typed, from the hook's
+/// `transcript_path`. Codex keeps no transcript of a session nobody will come back to, and
+/// says so with a null path: `codex exec --ephemeral` (T3 Code's titles, commit messages and
+/// branch names) and `thread/sample`, which an app forks off a chat to ask the model
+/// something on its own (T3 Code's prompt suggestions, after every turn, each in a new
+/// session). A chat you type into always has one. Otherwise see [`is_headless`].
+pub fn prompt_is_headless(transcript: Option<&str>) -> bool {
+    match transcript.filter(|p| !p.is_empty()) {
+        None => true,
+        Some(p) => is_headless(Path::new(p)),
+    }
+}
 
 /// Whether the session is a headless `codex exec`. No hook field or environment variable
 /// says so, but Codex starts every transcript with a `session_meta` line whose `source` is
@@ -277,6 +291,19 @@ mod tests {
         std::fs::write(&path, format!("{app}\n")).unwrap();
         assert!(!is_headless(&path));
         assert!(!is_headless(&dir.join("missing.jsonl")));
+
+        // A prompt in a session with no transcript (`codex exec --ephemeral`, an app's
+        // `thread/sample`) was sent by a program. One in a chat with a transcript wasn't,
+        // even before Codex has written the file, unless it's a `codex exec`.
+        assert!(prompt_is_headless(None));
+        assert!(prompt_is_headless(Some("")));
+        assert!(!prompt_is_headless(Some(
+            &dir.join("missing.jsonl").to_string_lossy()
+        )));
+        std::fs::write(&path, format!("{app}\n")).unwrap();
+        assert!(!prompt_is_headless(Some(&path.to_string_lossy())));
+        std::fs::write(&path, format!("{exec}\n")).unwrap();
+        assert!(prompt_is_headless(Some(&path.to_string_lossy())));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
