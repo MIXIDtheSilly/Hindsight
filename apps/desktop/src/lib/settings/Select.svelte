@@ -75,7 +75,7 @@
     open = true;
     await tick();
     menu?.showPopover?.();
-    menu?.focus();
+    menu?.focus({ preventScroll: true });
     reveal('center');
   }
 
@@ -91,8 +91,17 @@
     value = flat[i].value;
   }
 
-  function reveal(block: ScrollLogicalPosition = 'nearest') {
-    menu?.querySelector(`#${CSS.escape(`${uid}-opt-${active}`)}`)?.scrollIntoView({ block });
+  // Scrolls the list by hand, so that inside a region the option stays clear of the region's
+  // sticky heading, and nothing but the list scrolls (a scroll elsewhere closes it).
+  function reveal(block: 'center' | 'nearest' = 'nearest') {
+    const el = menu?.querySelector<HTMLElement>(`#${CSS.escape(`${uid}-opt-${active}`)}`);
+    if (!menu || !el) return;
+    const top = el.offsetTop; // from the list's top: the list is the offset parent
+    const height = el.offsetHeight;
+    const cover = el.closest('.group')?.querySelector<HTMLElement>('.heading')?.offsetHeight ?? 0;
+    if (block === 'center') menu.scrollTop = top - (menu.clientHeight - height) / 2;
+    else if (top - cover < menu.scrollTop) menu.scrollTop = top - cover;
+    else if (top + height > menu.scrollTop + menu.clientHeight) menu.scrollTop = top + height - menu.clientHeight;
   }
 
   function move(to: number) {
@@ -103,9 +112,11 @@
   // Typing jumps to the first option that starts with what was typed, like a native select.
   let typed = '';
   let typedAt = 0;
+  /** Mid-word, a space is part of what's typed ("new y"); after a pause it picks again. */
+  const typing = () => typed !== '' && Date.now() - typedAt <= 700;
   function typeahead(key: string) {
     const now = Date.now();
-    typed = now - typedAt > 700 ? key : typed + key;
+    typed = typing() ? typed + key : key;
     typedAt = now;
     // The same letter again steps through the options that start with it.
     const same = [...typed].every((c) => c === typed[0]);
@@ -138,7 +149,7 @@
     else if (e.key === 'PageUp') move(active - page);
     else if (e.key === 'Home') move(0);
     else if (e.key === 'End') move(flat.length - 1);
-    else if (e.key === 'Enter' || (e.key === ' ' && !typed)) choose(active);
+    else if (e.key === 'Enter' || (e.key === ' ' && !typing())) choose(active);
     else if (e.key === 'Escape') hide();
     else if (e.key === 'Tab') return hide(false);
     else if (printable(e)) typeahead(e.key.toLowerCase());
