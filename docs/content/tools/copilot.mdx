@@ -19,15 +19,14 @@ the worst case is that Copilot's runs stop showing up. Nothing else about your t
 
 One file: `hooks/hindsight.json` in Copilot's folder, which is `~/.copilot`, or `$COPILOT_HOME` if you set it (on
 Windows, `C:\Users\you\.copilot\hooks\hindsight.json`). Copilot runs every `.json` file in that folder, so Hindsight
-owns this one file and never edits yours. It adds one hook to each of five events:
+owns this one file and never edits yours. It adds one hook to each of four events:
 
 | Event | What Hindsight does with it |
 | --- | --- |
 | `UserPromptSubmit` | Records your prompt and the start of a run |
 | `PostToolUse` | Records a tool call |
 | `PostToolUseFailure` | Records a tool call that failed |
-| `Stop` | Ends the run, with the model and tokens when VS Code saved them |
-| `SessionEnd` | Records that you stopped the agent, when Copilot says the session was aborted |
+| `Stop` | Ends the run, with its model and tokens |
 
 Each entry has a `bash` command and a `powershell` command with the daemon's full path, and a timeout between 3 and 10
 seconds:
@@ -55,15 +54,18 @@ is touched.
 
 - **Your prompts.** A length and a keyed hash. A subagent's task isn't yours: it starts a run but doesn't count as a
   prompt.
-- **Runs.** A prompt starts one and `Stop` ends it. If Copilot says the session was aborted, the run is marked as
-  stopped by you.
+- **Runs.** A prompt starts one and `Stop` ends it. Pressing Stop in Copilot runs no hook at all, so Hindsight finds
+  out at your next prompt: Copilot's session log records the stop and when it happened, and the run is ended there,
+  marked as stopped by you.
 - **Tool calls.** The tool, and whether it failed. For file edits it counts lines added and removed from the edit
-  itself, takes the language from the extension and keeps a hashed path. Copilot doesn't say how long a tool took, so
-  there's no duration.
-- **Model, tokens and reply length (VS Code only).** Copilot's hooks carry none of these. When a run stops, the daemon
-  reads the chat VS Code saved for that session, read-only, for the last request's model, token counts and how many
-  characters of reply it showed. It keeps those numbers and nothing else from the chat. The Copilot CLI saves no such
-  file, so its runs have no tokens.
+  itself, takes the language from the extension and keeps a hashed path. Copilot's hooks don't say how long a tool
+  took, so that comes from the session log's start and end of the call.
+- **Model, tokens and reply length.** Copilot's hooks carry none of these. Copilot's runtime (VS Code's Copilot agent
+  and the CLI share it) logs each session to `session-state/<session>/events.jsonl` in its folder. When a run stops,
+  the daemon reads the new lines of that log, read-only, for the model's id, the tokens each model call used (cached
+  tokens kept apart) and how many characters of reply the agent showed. It keeps those numbers, the timestamps of
+  tool calls and stops, and nothing else from the log: not your messages, the agent's reasoning, or any tool's
+  arguments or output.
 
 A tool's result and a failure's error message are never read. See [what is recorded](/privacy/what-is-recorded#copilot)
 for the whole list.
@@ -71,9 +73,11 @@ for the whole list.
 ## Things to know
 
 - **Which VS Code agent.** The hooks work with VS Code's Copilot agent sessions. The older Local agent, which VS Code is
-  retiring, finds hooks in its own places and isn't connected by this file.
-- **Commits.** Copilot doesn't set an environment variable that marks its shell, so Hindsight can't tell a commit made
-  from Copilot's terminal tool from one you made. It counts as yours. See [Commits](/tools#commits).
+  retiring, finds hooks in its own places and isn't connected by this file. VS Code's setting "Chat: Use Claude
+  Hooks" lets that Local agent also run the hooks in Claude's config files. If you turn it on with Claude Code
+  connected, Local agent runs are recorded as Claude Code.
+- **Commits.** A commit made from Copilot's terminal tool is recorded as the agent's (Hindsight checks
+  `COPILOT_AGENT_SESSION_ID`, which only the agent's own commands get). See [Commits](/tools#commits).
 - **Prompts typed for you.** Copilot doesn't say whether a person typed a prompt. A prompt sent to a headless
   `copilot -p` counts like any other prompt.
 

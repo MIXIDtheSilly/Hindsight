@@ -51,7 +51,7 @@ you type and read. Cursor and Antigravity are both, so they're two connections e
 | --- | --- | --- | --- | --- | --- |
 | Claude Code | No | No | Yes | Yes | Yes |
 | Codex | No | No | Yes | Yes | Yes |
-| Copilot | No | No | Yes | Yes | Yes in VS Code, no in the CLI |
+| Copilot | No | No | Yes | Yes | Yes |
 | Cursor | Yes, with the extension | Yes, with the extension | Yes | Yes | Yes |
 | Antigravity | Yes, in the IDE, with the extension | Yes, in the IDE | Yes | Yes | Yes |
 | OpenCode | No | No | Yes | Yes | Yes |
@@ -72,8 +72,7 @@ start at [How time counts](/counting).
 Commits are a separate hook. The first time one of the agent hooks above fires inside a git repo, the daemon adds a
 `post-commit` hook to that repo. A commit made from an agent's shell is recorded as the agent's. Hindsight knows it's
 the agent from an environment variable the agent sets: `CLAUDECODE`, `CODEX_TOOL_CALL_ID`, `CURSOR_AGENT`,
-`ANTIGRAVITY_CONVERSATION_ID` or `OPENCODE_SESSION_ID`. Anything else is yours, and Copilot sets no such
-variable, so a commit made from its terminal tool is yours too.
+`ANTIGRAVITY_CONVERSATION_ID`, `COPILOT_AGENT_SESSION_ID` or `OPENCODE_SESSION_ID`. Anything else is yours.
 
 Set `HINDSIGHT_GIT_HOOK=off` in the environment the agent runs in and the daemon stops adding the hook on its own.
 

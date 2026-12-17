@@ -1465,7 +1465,7 @@ mod tests {
                 "{event}"
             );
             // Every event we ask Copilot for is one the daemon turns into something.
-            let payload = serde_json::json!({"hook_event_name": event, "reason": "abort",
+            let payload = serde_json::json!({"hook_event_name": event,
                 "prompt": "x", "tool_name": "t", "session_id": "s"});
             assert!(
                 crate::copilot::translate(&payload)
@@ -1474,7 +1474,7 @@ mod tests {
                 "{event}"
             );
         }
-        assert_eq!(events.len(), 5);
+        assert_eq!(events.len(), 4);
 
         assert_eq!(
             connect_copilot_hooks(&dir, true, &exe()).unwrap(),

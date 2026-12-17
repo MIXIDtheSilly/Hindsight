@@ -318,16 +318,38 @@ fn emit(source: &str) -> Result<()> {
             db.insert_ai_lines(&p, &lines, now)?;
         }
     }
-    // Copilot's hooks carry no model or tokens: at the end of a run they're read from the
-    // chat VS Code saved, when there is one.
-    if copilot_payload.is_some() && input.hook_event_name.as_deref() == Some("Stop") {
-        input.agent_usage = copilot::run_usage(&db, &hasher, &input);
+    // Copilot's hooks carry no model, tokens or tool duration: they're read from the session's
+    // log (see `copilot`), when there is one.
+    if let Some(v) = &copilot_payload {
+        match input.hook_event_name.as_deref() {
+            Some("Stop") => input.agent_usage = copilot::run_usage(&db, &hasher, &input),
+            Some("PostToolUse" | "PostToolUseFailure") => {
+                input.duration_ms = copilot::tool_duration(v);
+            }
+            _ => {}
+        }
+    }
+    // Stopping Copilot's agent runs no hook: its log says when, and the next prompt finds out.
+    let mut from_transcript = Vec::new();
+    if copilot_payload.is_some() && input.hook_event_name.as_deref() == Some("UserPromptSubmit") {
+        for run in copilot::stopped_runs(&db, &hasher, &input) {
+            let mut fin = hindsight_core::Event::new(
+                run.at.unwrap_or(now),
+                source.clone(),
+                EventKind::AgentRunFinished,
+            )
+            .with_project(input.cwd.as_deref().and_then(hook::project_from_cwd));
+            fin.meta.session_hash = input.session_id.as_deref().map(|s| hasher.hash(s));
+            fin.meta.interrupts = Some(1);
+            attach_usage(&mut fin, &run.usage.tokens(), run.usage.model.clone());
+            attach_reply(&mut fin, run.usage.reply_chars.unwrap_or(0));
+            from_transcript.push(fin);
+        }
     }
     // Antigravity's prompts and tokens are in its transcript.
-    let mut from_transcript = Vec::new();
     if let Some(v) = &antigravity_payload {
         let turn = antigravity::read_turn(&db, &hasher, v, now, false)?;
-        from_transcript = turn.events;
+        from_transcript.extend(turn.events);
         input.agent_usage = turn.usage;
     }
     let mut events = hook::map_hook(&input, source.clone(), now, &hasher);

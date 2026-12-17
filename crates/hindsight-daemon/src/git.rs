@@ -92,7 +92,8 @@ pub fn parse_shortstat(s: &str) -> (u32, u32, u32) {
 /// for each command it runs, and Cursor's agent sets `CURSOR_AGENT=1` for its commands (in
 /// the editor and in the CLI; terminals you open in Cursor don't get it, seen in Cursor
 /// 3.32's code), and Antigravity's agent sets `ANTIGRAVITY_CONVERSATION_ID` for its commands
-/// (`agy` 1.5.20; per conversation, like OpenCode's session id). A commit made there is the
+/// (`agy` 1.5.20; per conversation, like OpenCode's session id), and Copilot's agent sets
+/// `COPILOT_AGENT_SESSION_ID` for its commands (VS Code 1.149). A commit made there is the
 /// agent's, not yours.
 ///
 /// OpenCode's plain `OPENCODE` is no sign: a terminal you open in OpenCode, or anything
@@ -111,6 +112,10 @@ pub fn agent_from_env(is_set: impl Fn(&str) -> bool) -> Option<Source> {
         Some(Source::cursor_agent())
     } else if is_set("ANTIGRAVITY_CONVERSATION_ID") {
         Some(Source::antigravity_agent())
+    } else if is_set("COPILOT_AGENT_SESSION_ID") {
+        // Not `COPILOT_CLI`, `COPILOT_HOME` and the like, which Copilot's hooks and its
+        // runtime carry too: only the agent's own commands get a session id.
+        Some(Source::copilot())
     } else {
         None
     }
@@ -366,6 +371,25 @@ mod tests {
             Some(Source::antigravity_agent())
         );
         assert_eq!(agent_from_env(with(&["ANTIGRAVITY_VSCODE_HOST"])), None);
+        // Copilot's agent's command, as seen in VS Code 1.149 (the Copilot CLI's runtime sets
+        // the same); its hooks' environment has the other `COPILOT_*` variables, not this one.
+        assert_eq!(
+            agent_from_env(with(&[
+                "COPILOT_AGENT_SESSION_ID",
+                "COPILOT_CLI",
+                "COPILOT_ASKPASS_ENDPOINT"
+            ])),
+            Some(Source::copilot())
+        );
+        assert_eq!(
+            agent_from_env(with(&[
+                "COPILOT_CLI",
+                "COPILOT_HOME",
+                "COPILOT_HOOK_DEPTH",
+                "COPILOT_PROJECT_DIR"
+            ])),
+            None
+        );
     }
 
     #[test]
