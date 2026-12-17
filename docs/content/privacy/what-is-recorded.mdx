@@ -82,7 +82,7 @@ An event's `meta` is a closed struct. A field that isn't on this list is rejecte
 | `evidence_hash` | A salted hash that commits to a snapshot's picture | Snapshots |
 | `receipt` | The server's upload receipt | Receipt events, which carry nothing else |
 
-Outside `meta`, an event has `schema_version`, `id`, `ts`, `source`, `kind` and `project`. The project name is usually the folder name of the git repo you were working in. `source` is one of `claude_code`, `editor`, `desktop`, `daemon`, `browser`, `git`, or the name of another agent (`opencode`, `zed-agent`, `codex`, `cursor-agent`, `antigravity-agent`).
+Outside `meta`, an event has `schema_version`, `id`, `ts`, `source`, `kind` and `project`. The project name is usually the folder name of the git repo you were working in. `source` is one of `claude_code`, `editor`, `desktop`, `daemon`, `browser`, `git`, or the name of another agent (`opencode`, `zed-agent`, `codex`, `cursor-agent`, `antigravity-agent`, `gemini-cli`).
 
 A few of these are free text that the daemon fills in: `project`, `tool_name` and `language`. They come from folder names, tool names and file extensions, not from your content. The server sets aside an event whose project is longer than 512 characters or whose other short fields are over 128.
 
