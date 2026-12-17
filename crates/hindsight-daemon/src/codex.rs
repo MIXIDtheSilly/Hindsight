@@ -33,7 +33,10 @@ const MAX_FIRST_LINE: u64 = 1024 * 1024;
 /// says so with a null path: `codex exec --ephemeral` (T3 Code's titles, commit messages and
 /// branch names) and `thread/sample`, which an app forks off a chat to ask the model
 /// something on its own (T3 Code's prompt suggestions, after every turn, each in a new
-/// session). A chat you type into always has one. Otherwise see [`is_headless`].
+/// session). A chat you type into has one, with one exception: the CLI's temporary side
+/// chat (`/side`, unless saved) is ephemeral too, so its prompts aren't counted. Nothing in
+/// the hook tells it from a program's, and missing those beats counting dozens a day that
+/// nobody typed. Otherwise see [`is_headless`].
 pub fn prompt_is_headless(transcript: Option<&str>) -> bool {
     match transcript.filter(|p| !p.is_empty()) {
         None => true,
