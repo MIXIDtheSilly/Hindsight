@@ -150,16 +150,11 @@ pub fn decode_stdin(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).trim().to_string()
 }
 
-/// Project name for a working directory: the git root's directory name, falling back to
-/// the working directory's own name.
+/// Project name for a working directory: the git repo's directory name, falling back to
+/// the working directory's own name. A linked worktree is named after the repo it was made
+/// from, so work done in agents' throwaway worktrees counts toward the project.
 pub fn project_from_cwd(cwd: &str) -> Option<String> {
-    let path = Path::new(cwd);
-    let root = path
-        .ancestors()
-        .take(40)
-        .find(|p| p.join(".git").exists())
-        .unwrap_or(path);
-    root.file_name().map(|n| n.to_string_lossy().into_owned())
+    crate::git::project_name(Path::new(cwd))
 }
 
 pub fn language_from_path(path: &str) -> Option<&'static str> {
@@ -829,6 +824,9 @@ pub fn map_hook(
                 if let Some(p) = path {
                     meta.entity_hash = Some(hasher.hash(p));
                     meta.language = language_from_path(p).map(str::to_string);
+                    meta.file_path = input.cwd.as_deref().map(Path::new).and_then(|cwd| {
+                        crate::git::project_path(&crate::git::project_root(cwd), cwd, p)
+                    });
                 }
                 // A failed edit changed nothing, so it has no lines to count.
                 if !failed {
@@ -1035,7 +1033,8 @@ mod tests {
         assert!(ai_line_hashes(&parse(payload(false)), &hasher()).is_empty());
         assert_eq!(e.check_text(), Ok(()));
         let json = serde_json::to_string(&events).unwrap();
-        for secret in ["secret_dir", "Exit code", "secret_fn", "main.rs"] {
+        assert_eq!(e.meta.file_path.as_deref(), Some("src/main.rs"));
+        for secret in ["secret_dir", "Exit code", "secret_fn", "/home/me"] {
             assert!(!json.contains(secret), "{secret} leaked: {json}");
         }
 
@@ -1316,7 +1315,7 @@ mod tests {
     }
 
     #[test]
-    fn post_tool_use_edit_counts_lines_and_hashes_path() {
+    fn post_tool_use_edit_counts_lines_and_names_the_file() {
         let events = map(json!({
             "session_id": "s",
             "cwd": "/home/me/proj",
@@ -1339,9 +1338,9 @@ mod tests {
         assert_eq!(m.lines_removed, Some(2));
         assert_eq!(m.language.as_deref(), Some("Rust"));
         assert_eq!(m.duration_ms, Some(12));
+        assert_eq!(m.file_path.as_deref(), Some("src/main.rs"));
         let json = serde_json::to_string(&events).unwrap();
-        assert!(!json.contains("main.rs"));
-        assert!(!json.contains("src/"));
+        assert!(!json.contains("/home/me"));
     }
 
     #[test]
@@ -1414,10 +1413,40 @@ mod tests {
         assert_eq!((m.lines_added, m.lines_removed), (Some(4), Some(2)));
         assert_eq!(m.language.as_deref(), Some("Rust"));
         assert!(m.entity_hash.is_some());
+        // The file is named inside its project, never by where the project is.
+        assert_eq!(m.file_path.as_deref(), Some("src/private_module.rs"));
         let json = serde_json::to_string(&events).unwrap();
-        for secret in ["hunter2", "private_module", "src/", "ses_secret123"] {
+        for secret in ["hunter2", "/home/me", "ses_secret123"] {
             assert!(!json.contains(secret), "{secret}");
         }
+    }
+
+    #[test]
+    fn a_file_outside_the_project_is_not_named() {
+        let events = map(json!({
+            "cwd": "/home/me/proj",
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Read",
+            "tool_input": {"file_path": "/home/me/.ssh/id_ed25519"}
+        }));
+        assert!(events[0].meta.entity_hash.is_some());
+        assert_eq!(events[0].meta.file_path, None);
+        // A relative path is taken from the working directory.
+        let events = map(json!({
+            "cwd": "/home/me/proj",
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Read",
+            "tool_input": {"file_path": "docs/notes.md"}
+        }));
+        assert_eq!(events[0].meta.file_path.as_deref(), Some("docs/notes.md"));
+        // An agent started at the top of the drive has no project to name files in.
+        let events = map(json!({
+            "cwd": "/",
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Read",
+            "tool_input": {"file_path": "/etc/passwd"}
+        }));
+        assert_eq!(events[0].meta.file_path, None);
     }
 
     #[test]
@@ -1613,6 +1642,37 @@ mod tests {
             project_from_cwd("/definitely/not/a/repo/myproj").as_deref(),
             Some("myproj")
         );
+    }
+
+    #[test]
+    fn a_worktree_is_named_after_the_repo_it_came_from() {
+        let dir = std::env::temp_dir().join(format!("hindsight-proj-{}", uuid::Uuid::now_v7()));
+        let main = dir.join("shipped-game");
+        let admin = main.join(".git/worktrees/calm-heron");
+        std::fs::create_dir_all(&admin).unwrap();
+        std::fs::write(admin.join("commondir"), "../..\n").unwrap();
+        let wt = dir.join("calm-heron");
+        std::fs::create_dir_all(wt.join("src")).unwrap();
+        let admin_path = admin.to_string_lossy().replace('\\', "/");
+        std::fs::write(wt.join(".git"), format!("gitdir: {admin_path}\n")).unwrap();
+
+        for cwd in [&wt, &wt.join("src"), &main] {
+            assert_eq!(
+                project_from_cwd(&cwd.to_string_lossy()).as_deref(),
+                Some("shipped-game")
+            );
+        }
+        // Hook events from the worktree carry the repo's name, and a file inside it is
+        // still named relative to the worktree, never by where it is.
+        let events = map(json!({
+            "cwd": wt.to_string_lossy(),
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Read",
+            "tool_input": {"file_path": wt.join("src/lib.rs").to_string_lossy()}
+        }));
+        assert_eq!(events[0].project.as_deref(), Some("shipped-game"));
+        assert_eq!(events[0].meta.file_path.as_deref(), Some("src/lib.rs"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn codex(v: Value) -> Vec<Event> {

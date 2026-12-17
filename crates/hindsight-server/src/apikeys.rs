@@ -51,7 +51,8 @@ pub const SCOPES: &[Scope] = &[
     },
     Scope {
         name: "review:timeline",
-        description: "Anyone's spans, per-day and per-hour time, and commit markers.",
+        description:
+            "Anyone's spans, per-day and per-hour time, time per file, and commit markers.",
         elevated: true,
     },
     Scope {

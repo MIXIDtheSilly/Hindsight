@@ -723,6 +723,9 @@ pub struct TimelineEvent {
     pub project: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_name: Option<String>,
+    /// The file it touched, relative to its project (`src/lib.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -782,6 +785,7 @@ impl TimelineEvent {
             app: m.app.clone(),
             project: e.project.clone(),
             tool_name: m.tool_name.clone(),
+            file_path: m.file_path.clone(),
             language: m.language.clone(),
             text_len: m.text_len,
             typed_permille: m.typed_permille,

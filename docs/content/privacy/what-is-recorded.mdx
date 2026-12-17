@@ -44,13 +44,14 @@ An edit in VS Code looks like this:
     "typed_permille": 250,
     "deleted_keys": 6,
     "entity_hash": "41c8…07fe",
+    "file_path": "src/lib.rs",
     "language": "Rust",
     "app": "VS Code"
   }
 }
 ```
 
-You changed 120 characters in a Rust file, and a quarter of them were typed by hand. The file's name isn't in there, only a keyed hash of its path.
+You changed 120 characters in `src/lib.rs`, and a quarter of them were typed by hand. The path is the file's place in its project. Where the project sits on your computer isn't in there.
 
 ## The closed list of fields
 
@@ -64,6 +65,7 @@ An event's `meta` is a closed struct. A field that isn't on this list is rejecte
 | `content_hash` | Keyed hash of the text | Prompts, Byte answers and notes |
 | `session_hash` | Keyed hash of the agent's session id | Agent events |
 | `entity_hash` | Keyed hash of a file's path | Tool calls, editor events |
+| `file_path` | The file's path inside its project, like `src/lib.rs`. Never a file outside the project, and never where the project is | Tool calls, editor events |
 | `tool_name` | The tool's name, like `Edit` or `Bash` | Tool calls |
 | `language` | Programming language, from the file's extension | Tool calls, editor events |
 | `lines_added`, `lines_removed` | Line counts | Tool calls, commits |
@@ -95,13 +97,13 @@ The VS Code and Cursor extension and the Zed language server tell the daemon wha
 
 Reading a file nobody edited records nothing. When an agent edits a file, the daemon remembers a hash of the path and the time for 24 hours, only on your computer, so that your next read of that file can count as a review of that edit.
 
-The extension sends the file's path to the daemon so it can name the project and the language. The daemon hashes the path and throws the path away. The extension also sends the lines you typed, which the daemon hashes with your key and drops (see [Only on your computer](#only-on-your-computer)). If you point a WakaTime or Hackatime plugin at the daemon, its file path or domain is hashed the same way.
+The extension sends the file's path to the daemon so it can name the project and the language. The daemon keeps a hash of it and the part inside the project (`src/lib.rs`), and throws the rest away. The extension also sends the lines you typed, which the daemon hashes with your key and drops (see [Only on your computer](#only-on-your-computer)). If you point a WakaTime or Hackatime plugin at the daemon, its file path is only hashed, and a browser plugin's heartbeats are dropped.
 
 ## Agents
 
 Each agent reaches Hindsight through its own hooks or log files. In every case the prompt, the files and the tool output are read for a length, a line count or a hash, and then dropped.
 
-**Claude Code.** On each prompt: its length and hash. On each tool call: the tool's name, how long it took, whether it failed, a hash of the file path, the language, and how many lines it added and removed. A failed call's error message is never read. When a run finishes, the daemon reads the session's transcript for the model id, the token counts and how many characters of reply you were shown, and for whether you stopped the run. It keeps nothing else from the transcript.
+**Claude Code.** On each prompt: its length and hash. On each tool call: the tool's name, how long it took, whether it failed, the file's path inside the project and a hash of it, the language, and how many lines it added and removed. A failed call's error message is never read. When a run finishes, the daemon reads the session's transcript for the model id, the token counts and how many characters of reply you were shown, and for whether you stopped the run. It keeps nothing else from the transcript.
 
 **OpenCode.** The plugin sends the same payloads as Claude Code, with the run's token counts added, since OpenCode keeps no transcript.
 
@@ -111,7 +113,7 @@ Each agent reaches Hindsight through its own hooks or log files. In every case t
 
 **Antigravity.** The daemon reads the conversation transcript for step types, times, token counts and the model. Your prompts count for a length and a hash. A failed tool's error is checked only for whether it's empty.
 
-**Zed's own agent.** It has no hooks, so the daemon reads Zed's saved threads, read-only. A prompt becomes a length and a hash. A tool call becomes its name, line counts and a hash of the file's path.
+**Zed's own agent.** It has no hooks, so the daemon reads Zed's saved threads, read-only. A prompt becomes a length and a hash. A tool call becomes its name, line counts, and the file's path inside the project with a hash of it.
 
 Prompts that nobody typed don't count as prompts. That covers background-task notices Claude Code feeds itself, a Codex subagent's task, and anything sent to a headless `claude -p` or `codex exec`. They start an agent run and nothing else.
 

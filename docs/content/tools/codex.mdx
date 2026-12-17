@@ -65,12 +65,12 @@ edit the file by hand and move things around, you may have to trust the hooks ag
 - **Your prompts.** A length and a keyed hash.
 - **The run.** A prompt starts it. `Stop` ends it, or `Interrupt` if you stopped it.
 - **Tool calls.** The tool, how long it took, and whether it failed. For `apply_patch` it counts the lines added and
-  removed across every file in the patch, and takes the language and a hashed path from the patch's file headers.
+  removed across every file in the patch, and takes the language and the first file's path (inside the project, and hashed) from the patch's file headers.
 - **Tokens.** Every model request ends with a hook that carries its token usage. The daemon adds them up per run
   and puts the total on the run's end, along with the model. Cached input is counted as cache reads, not plain input.
 - **How much it said.** Only the length of the agent's last message, from `Stop`.
 
-Prompt text, code, file paths and tool output are used only for lengths, counts and hashes, then dropped. The one
+Prompt text, code and tool output are used only for lengths, counts and hashes, then dropped. The one
 other thing Hindsight opens is the first line of Codex's transcript, to read the session's `source`.
 
 ## Things to know

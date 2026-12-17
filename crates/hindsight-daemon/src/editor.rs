@@ -61,7 +61,8 @@ pub struct EditorReport {
     /// When it happened (for an edit, the last change in the batch), unix milliseconds.
     /// Defaults to now.
     pub ts: Option<i64>,
-    /// Absolute path of the file. Hashed, never stored.
+    /// Absolute path of the file. Stored hashed, and relative to its project (never a path
+    /// outside it).
     pub file: Option<String>,
     /// The editor's workspace folder holding the file, used to name the project when the
     /// file isn't in a git repo. Never stored.
@@ -133,13 +134,24 @@ fn project(r: &EditorReport) -> Option<String> {
     let dir = r.file.as_deref().map(Path::new).and_then(Path::parent);
     let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
     if let Some(root) = dir.and_then(git::repo_root) {
-        return name(&root);
+        // Typed lines are matched to commits by project name: a worktree's must be its
+        // repo's, as the commit's is.
+        return git::main_repo(&root).name;
     }
     r.workspace
         .as_deref()
         .map(Path::new)
         .and_then(name)
         .or_else(|| dir.and_then(name))
+}
+
+/// The folder the file's path in the event is relative to: the file's git checkout (the
+/// worktree it's in, not the main repo), else its workspace folder, else the folder it's in.
+fn project_root(r: &EditorReport) -> Option<std::path::PathBuf> {
+    let dir = r.file.as_deref().map(Path::new).and_then(Path::parent);
+    dir.and_then(git::repo_root)
+        .or_else(|| r.workspace.as_deref().map(std::path::PathBuf::from))
+        .or_else(|| dir.map(Path::to_path_buf))
 }
 
 /// Map an `edit` or `review` report to an event, or explain why it was rejected.
@@ -187,6 +199,7 @@ pub fn to_event(
     if let Some(file) = r.file.as_deref() {
         meta.entity_hash = Some(hasher.hash(file));
         meta.language = hook::language_from_path(file).map(str::to_string);
+        meta.file_path = project_root(r).and_then(|root| git::project_path(&root, &root, file));
     }
     Ok(Event::new(ts, Source::Editor, kind)
         .with_project(project(r))
@@ -290,8 +303,10 @@ mod tests {
         assert_eq!(e.meta.typed_permille, Some(250));
         assert_eq!(e.meta.language.as_deref(), Some("Rust"));
         assert!(e.meta.entity_hash.is_some());
+        // Not in a git repo or a workspace: the project is the file's folder.
+        assert_eq!(e.meta.file_path.as_deref(), Some("lib.rs"));
         let json = serde_json::to_string(&e).unwrap();
-        assert!(!json.contains("lib.rs") && !json.contains("/home/me"));
+        assert!(!json.contains("/home/me"));
     }
 
     #[test]

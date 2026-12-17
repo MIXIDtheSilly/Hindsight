@@ -106,6 +106,7 @@ These work just like the [`/api/v1/my` endpoints](/developers/api/your-time), fo
 | `GET /users/{id}/time` | `review:time` | Totals and per-project figures for a window. [Shape](/developers/api/your-time#what-a-time-report-holds) |
 | `GET /users/{id}/spans` | `review:timeline` | Runs of credited minutes. [Shape](/developers/api/your-time#list-work-sessions) |
 | `GET /users/{id}/days` | `review:timeline` | Time per day or hour. [Shape](/developers/api/your-time#get-time-per-day) |
+| `GET /users/{id}/files` | `review:timeline` | Time per file. [Below](#time-per-file) |
 
 ```bash
 curl -G https://hindsight.example.com/api/review/v1/users/orpheus/time \
@@ -119,15 +120,34 @@ curl -G https://hindsight.example.com/api/review/v1/users/orpheus/time \
 |---|---|---|
 | `start`, `end` | every window | RFC 3339 (`2026-11-30T14:00:00Z`) or a day (`2026-11-30`). A bare `end` day includes that day. A window is at most 366 days. |
 | `projects` | `time`, `days` | Comma-separated names (up to 50), matched ignoring case. |
-| `project` | `spans`, `commits` | One project name. |
+| `project` | `spans`, `commits`, `files` | One project name. |
 | `granularity` | `days` | `day` (default) or `hour`. |
 | `tz` | `days` | An IANA zone like `Europe/Berlin`. Default `UTC`. |
 
-Without `start`, `time` looks back 366 days, and `spans`, `days` and `commits` look back 7.
+Without `start`, `time` looks back 366 days, and `spans`, `days`, `files` and `commits` look back 7. A `files` window is at most 31 days.
 
 :::tip[Wait for final]
 A `time` answer has `"final": true` once all the person's devices have uploaded past the end of the window, so the numbers are settled. It's best to approve ships against final figures, and you can [cache them](/developers/api/your-time#caching).
 :::
+
+### Time per file
+
+`files` splits the credited time in a window by the file the person was on. Each credited second goes to the file last touched in its project, by them in their editor or by their agent's tools, if that was in the last 5 minutes. Time with no file touched recently has `"path": null`. A project's rows add up to its credited time.
+
+```json
+{
+  "user_id": "0193…",
+  "held": false,
+  "start": "2026-11-24T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "files": [
+    { "project": "hindsight", "path": "crates/hindsight-core/src/files.rs", "hands_on_s": 1260, "watching_s": 2410 },
+    { "project": "hindsight", "path": null, "hands_on_s": 300, "watching_s": 95 }
+  ]
+}
+```
+
+Paths are relative to the project's root, with `/` between folders. They come from clients new enough to send them, so older time has no files. It's worked out from the events each time you ask, so `files` takes at most 31 days.
 
 ## Commits
 

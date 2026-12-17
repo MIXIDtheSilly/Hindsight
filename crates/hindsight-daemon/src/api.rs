@@ -699,7 +699,6 @@ async fn get_connections(State(s): State<AppState>) -> ApiResult<Vec<Connection>
         &["editor_activity", "diff_reviewed", "user_active"],
         Some(&Source::Editor),
     )?;
-    let browser_seen = s.db.last_event_ts(&["browser_research"], None)?;
     let commit_seen = s.db.last_event_ts(&["commit"], None)?;
 
     let repos = s.db.repos()?;
@@ -846,17 +845,6 @@ async fn get_connections(State(s): State<AppState>) -> ApiResult<Vec<Connection>
             },
             connected: matches!(writer, Some(Ok(_))),
             last_seen: None,
-        },
-        Connection {
-            id: "browser",
-            name: "Browser research",
-            detail: if recent(browser_seen) {
-                "Research on allowlisted dev sites".into()
-            } else {
-                "No browser extension yet".into()
-            },
-            connected: recent(browser_seen),
-            last_seen: browser_seen,
         },
     ];
     // The editors that run the extension, each on its own: an editor that isn't on this

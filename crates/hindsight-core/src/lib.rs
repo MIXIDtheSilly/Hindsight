@@ -7,6 +7,7 @@
 //! - [`evidence`]: commitments to snapshot pictures, revealed only when you choose
 //! - [`receipt`]: the server's clock, sealed into a device's chain after each upload
 //! - [`attention`]: attention-window crediting (Hands-on, Watching, Unattended)
+//! - [`files`]: credited time split by the file you were on, for reviewers
 //! - [`recap`]: per-day totals built on [`attention`], shared by daemon and server
 //! - [`rollup`]: one device's day for the dashboard, built by the daemon and the server
 //! - [`pricing`]: what agent tokens cost at API prices
@@ -18,6 +19,7 @@ pub mod attention;
 pub mod chain;
 pub mod event;
 pub mod evidence;
+pub mod files;
 pub mod pricing;
 pub mod privacy;
 pub mod recap;
