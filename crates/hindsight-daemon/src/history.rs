@@ -603,7 +603,7 @@ pub const SUMMARY_AGENTS: [SummaryAgent; 5] = [
     SummaryAgent {
         id: "gemini",
         name: "Gemini CLI",
-        source: "",
+        source: "gemini_cli",
         exes: &["gemini", "gemini.cmd"],
         args: &["-p"],
         via: PromptVia::Arg,
@@ -1103,6 +1103,8 @@ mod tests {
         );
         let days = [day_with_runs(&[("cursor_agent", 9), ("codex", 1)])];
         assert_eq!(ids(&days)[..2], ["cursor", "codex"]);
+        let days = [day_with_runs(&[("gemini_cli", 5), ("claude_code", 1)])];
+        assert_eq!(ids(&days)[..2], ["gemini", "claude_code"]);
     }
 
     #[test]
