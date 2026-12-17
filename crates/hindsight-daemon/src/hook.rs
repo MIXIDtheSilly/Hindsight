@@ -1439,6 +1439,14 @@ mod tests {
             "tool_input": {"file_path": "docs/notes.md"}
         }));
         assert_eq!(events[0].meta.file_path.as_deref(), Some("docs/notes.md"));
+        // An agent started at the top of the drive has no project to name files in.
+        let events = map(json!({
+            "cwd": "/",
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Read",
+            "tool_input": {"file_path": "/etc/passwd"}
+        }));
+        assert_eq!(events[0].meta.file_path, None);
     }
 
     #[test]
