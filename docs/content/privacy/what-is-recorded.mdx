@@ -84,7 +84,7 @@ An event's `meta` is a closed struct. A field that isn't on this list is rejecte
 | `evidence_hash` | A salted hash that commits to a snapshot's picture | Snapshots |
 | `receipt` | The server's upload receipt | Receipt events, which carry nothing else |
 
-Outside `meta`, an event has `schema_version`, `id`, `ts`, `source`, `kind` and `project`. The project name is usually the folder name of the git repo you were working in. `source` is one of `claude_code`, `editor`, `desktop`, `daemon`, `browser`, `git`, or the name of another agent (`opencode`, `zed-agent`, `codex`, `cursor-agent`, `antigravity-agent`).
+Outside `meta`, an event has `schema_version`, `id`, `ts`, `source`, `kind` and `project`. The project name is usually the folder name of the git repo you were working in. `source` is one of `claude_code`, `editor`, `desktop`, `daemon`, `browser`, `git`, or the name of another agent (`opencode`, `zed-agent`, `codex`, `cursor-agent`, `antigravity-agent`, `copilot`).
 
 A few of these are free text that the daemon fills in: `project`, `tool_name` and `language`. They come from folder names, tool names and file extensions, not from your content. The server sets aside an event whose project is longer than 512 characters or whose other short fields are over 128.
 
@@ -115,7 +115,25 @@ Each agent reaches Hindsight through its own hooks or log files. In every case t
 
 **Zed's own agent.** It has no hooks, so the daemon reads Zed's saved threads, read-only. A prompt becomes a length and a hash. A tool call becomes its name, line counts, and the file's path inside the project with a hash of it.
 
+**Copilot's agent.** Its hooks, plus the session log its runtime keeps. [Exactly what is read is below](#copilot).
+
 Prompts that nobody typed don't count as prompts. That covers background-task notices Claude Code feeds itself, a Codex subagent's task, and anything sent to a headless `claude -p` or `codex exec`. They start an agent run and nothing else.
+
+### Copilot
+
+GitHub Copilot's agent (VS Code's agent mode and the Copilot CLI) reports through hooks. The daemon also reads the session log Copilot's runtime keeps. This is everything that is read, and what happens to it.
+
+**Read from a hook, then dropped or reduced:**
+
+- **Your prompt.** Kept as `text_len` and `content_hash`. The text is dropped.
+- **A tool call.** Kept: the tool's name (Copilot's file-edit tools are named `Edit`, `Write`, `MultiEdit` or `apply_patch`), whether it failed, a keyed hash of the one file path it names, the language from that file's extension, and the lines added and removed, counted from the edit's own text. The edit's text, a command and the path itself are dropped. Hashes of the code lines an edit added stay on your computer only, as for the other agents.
+- **The session id.** Kept only as `session_hash`.
+
+**Never read:** a tool's result, a failed call's error message, the `transcript_path` a hook names, and a subagent's response.
+
+**Read from Copilot's session log.** Copilot's runtime writes each session to `session-state/<session>/events.jsonl` in its folder (`~/.copilot`, or `$COPILOT_HOME`). The daemon opens that file read-only at three moments. When a run stops, it keeps from the new lines the model's id, the tokens each model call used and how many characters of reply the agent showed. When a tool call finishes, it keeps the time between the call's start and end. At your next prompt, if you pressed Stop in between, it keeps when you did and what that run used, because Copilot runs no hook for a stop. Your messages, the agent's reasoning, the text it showed, tool arguments and results, the system prompt and the session's title are read past and not kept. Where the daemon got to in the file is kept in the local database, so nothing is counted twice.
+
+Prompts sent by a subagent aren't yours and don't count as prompts. They start an agent run and nothing else.
 
 ## Byte
 

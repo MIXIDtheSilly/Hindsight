@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Hindsight works with Claude Code, Codex, Cursor, Antigravity, OpenCode, VS Code and Zed. You don't install anything
+Hindsight works with Claude Code, Codex, GitHub Copilot, Cursor, Antigravity, OpenCode, VS Code and Zed. You don't install anything
 for them. The desktop app finds the ones on your computer and hooks the daemon into each, the first time you run it and
 again every time it starts. Install a new tool later and it gets picked up the next time Hindsight opens.
 
@@ -15,6 +15,9 @@ again every time it starts. Install a new tool later and it gets picked up the n
   </Card>
   <Card title="Codex" href="/tools/codex" icon="terminal">
     Hooks in Codex's `hooks.json`. You trust them once, inside Codex.
+  </Card>
+  <Card title="GitHub Copilot" href="/tools/copilot" icon="sparkles">
+    One hooks file for Copilot's agent in VS Code and in the CLI.
   </Card>
   <Card title="Cursor" href="/tools/cursor" icon="mouse-pointer-2">
     Agent hooks, Tab completions, and the extension for your typing.
@@ -48,6 +51,7 @@ you type and read. Cursor and Antigravity are both, so they're two connections e
 | --- | --- | --- | --- | --- | --- |
 | Claude Code | No | No | Yes | Yes | Yes |
 | Codex | No | No | Yes | Yes | Yes |
+| Copilot | No | No | Yes | Yes | Yes |
 | Cursor | Yes, with the extension | Yes, with the extension | Yes | Yes | Yes |
 | Antigravity | Yes, in the IDE, with the extension | Yes, in the IDE | Yes | Yes | Yes |
 | OpenCode | No | No | Yes | Yes | Yes |
@@ -68,7 +72,7 @@ start at [How time counts](/counting).
 Commits are a separate hook. The first time one of the agent hooks above fires inside a git repo, the daemon adds a
 `post-commit` hook to that repo. A commit made from an agent's shell is recorded as the agent's. Hindsight knows it's
 the agent from an environment variable the agent sets: `CLAUDECODE`, `CODEX_TOOL_CALL_ID`, `CURSOR_AGENT`,
-`ANTIGRAVITY_CONVERSATION_ID` or `OPENCODE_SESSION_ID`. Anything else is yours.
+`ANTIGRAVITY_CONVERSATION_ID`, `COPILOT_AGENT_SESSION_ID` or `OPENCODE_SESSION_ID`. Anything else is yours.
 
 Set `HINDSIGHT_GIT_HOOK=off` in the environment the agent runs in and the daemon stops adding the hook on its own.
 
@@ -85,6 +89,7 @@ page. On Windows `~` means your user folder, like `C:\Users\you`.
 | --- | --- |
 | Claude Code | Hooks in `~/.claude/settings.json` |
 | Codex | Hooks in `~/.codex/hooks.json` |
+| Copilot | A hooks file at `~/.copilot/hooks/hindsight.json` |
 | Cursor agent | Hooks in `~/.cursor/hooks.json` |
 | Antigravity agent | A `hindsight` entry in `~/.gemini/config/hooks.json` |
 | OpenCode | A plugin folder at `~/.config/opencode/plugins/hindsight` |
@@ -96,6 +101,7 @@ Run by hand, `connect` prints one line per tool:
 ```text
 Claude Code       already connected
 Codex             connected: hooks added to C:\Users\you\.codex\hooks.json; trust them in Codex (Settings > Hooks, or /hooks)
+Copilot           connected: hooks added to C:\Users\you\.copilot\hooks\hindsight.json
 OpenCode          not installed
 VS Code           already connected
 Cursor            already connected

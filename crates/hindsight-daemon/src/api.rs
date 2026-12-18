@@ -547,6 +547,14 @@ fn cursor_hooks_installed() -> bool {
         .is_some_and(|s| s.contains("hindsight-daemon") && s.contains("emit --source cursor-agent"))
 }
 
+/// Whether Copilot's user hooks folder (`$COPILOT_HOME/hooks` or `~/.copilot/hooks`) has our file.
+fn copilot_hooks_installed() -> bool {
+    directories::BaseDirs::new()
+        .map(|d| crate::copilot::copilot_home(d.home_dir()))
+        .and_then(|dir| std::fs::read_to_string(dir.join("hooks").join("hindsight.json")).ok())
+        .is_some_and(|s| s.contains("hindsight-daemon") && s.contains("emit --source copilot"))
+}
+
 /// Whether Antigravity's global `hooks.json` (`~/.gemini/config`) has our hooks.
 fn antigravity_hooks_installed() -> bool {
     directories::BaseDirs::new()
@@ -688,6 +696,9 @@ async fn get_connections(State(s): State<AppState>) -> ApiResult<Vec<Connection>
         Some(&Source::cursor_agent()),
     )?;
     let cursor_hooks = cursor_hooks_installed();
+    let copilot_seen =
+        s.db.last_event_ts(&["prompt_submitted", "tool_used"], Some(&Source::copilot()))?;
+    let copilot_hooks = copilot_hooks_installed();
     let antigravity_seen = s.db.last_event_ts(
         &["prompt_submitted", "tool_used"],
         Some(&Source::antigravity_agent()),
@@ -784,6 +795,17 @@ async fn get_connections(State(s): State<AppState>) -> ApiResult<Vec<Connection>
             },
             connected: cursor_hooks || recent(cursor_seen),
             last_seen: cursor_seen,
+        },
+        Connection {
+            id: "copilot",
+            name: "Copilot",
+            detail: match (copilot_hooks, recent(copilot_seen)) {
+                (_, true) => "Prompts and tool use arriving".into(),
+                (true, false) => "Hooks installed, nothing this week".into(),
+                (false, _) => "Hooks not found in ~/.copilot/hooks".into(),
+            },
+            connected: copilot_hooks || recent(copilot_seen),
+            last_seen: copilot_seen,
         },
         Connection {
             id: "antigravity_agent",

@@ -13,6 +13,7 @@
     { id: 'codex', name: 'Codex', icon: 'openai-icon.svg', parts: ['Codex'], conn: ['codex'] },
     { id: 'cursor', name: 'Cursor', icon: 'cursor-icon.svg', parts: ['Cursor agent', 'Cursor'], conn: ['cursor_agent', 'cursor_editor'] },
     { id: 'vscode', name: 'VS Code', icon: 'visual-studio-code.svg', parts: ['VS Code'], conn: ['vscode'] },
+    { id: 'copilot', name: 'Copilot', icon: 'github.svg', parts: ['Copilot'], conn: ['copilot'] },
     { id: 'antigravity', name: 'Antigravity', icon: 'antigravity.svg', parts: ['Antigravity agent', 'Antigravity'], conn: ['antigravity_agent', 'antigravity_editor'] },
     { id: 'opencode', name: 'OpenCode', icon: 'opencode-icon.svg', parts: ['OpenCode'], conn: ['opencode'] },
     { id: 'zed', name: 'Zed', icon: 'zedindustries.svg', parts: ['Zed'], conn: ['zed_agent'] }
@@ -88,7 +89,7 @@
     return [
       ok('Claude Code'),
       previewRun > 1 ? ok('Codex') : { tool: 'Codex', state: 'failed', detail: 'hooks.json is locked' },
-      ok('OpenCode'), ok('VS Code'), no('Cursor'), no('Cursor agent'), no('Antigravity'), no('Antigravity agent'), no('Zed')
+      ok('OpenCode'), ok('VS Code'), no('Cursor'), no('Cursor agent'), no('Antigravity'), no('Antigravity agent'), no('Copilot'), no('Zed')
     ];
   }
 

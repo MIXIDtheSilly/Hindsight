@@ -14,6 +14,9 @@
 //!   the editor's own `--install-extension`.
 //! * **Cursor's agent and Tab**: the hooks from `adapters/cursor/hooks.json`, merged into
 //!   `~/.cursor/hooks.json`.
+//! * **Copilot's agent** (VS Code's agent mode and the Copilot CLI): the hooks from
+//!   `adapters/copilot/hooks.json`, written to `hooks/hindsight.json` in Copilot's folder
+//!   (`$COPILOT_HOME` or `~/.copilot`), a file of ours that nobody else's config is merged into.
 //! * **Antigravity's agent**: the `hindsight` entry of `adapters/antigravity/hooks.json`,
 //!   put into `~/.gemini/config/hooks.json`.
 //! * **Zed**: a `daemon-path` file naming this binary, in the work directory of Zed's
@@ -104,6 +107,14 @@ pub fn connect(exe: &Path, vsix: Option<&Path>) -> Result<bool> {
         "Cursor agent",
         connect_cursor_hooks(&cursor, cursor_installed, exe),
     ));
+    steps.push((
+        "Copilot",
+        connect_copilot_hooks(
+            &crate::copilot::copilot_home(&places.home),
+            crate::copilot::installed(&places.home),
+            exe,
+        ),
+    ));
     let gemini = places.home.join(".gemini");
     let antigravity_installed =
         antigravity_installed(&gemini, find_cli("antigravity-ide", &places.home).is_some());
@@ -131,6 +142,13 @@ pub fn disconnect() -> Result<bool> {
     steps.push((
         "Cursor agent",
         disconnect_cursor_hooks(&cursor, cursor_installed),
+    ));
+    steps.push((
+        "Copilot",
+        disconnect_copilot_hooks(
+            &crate::copilot::copilot_home(&places.home),
+            crate::copilot::installed(&places.home),
+        ),
     ));
     let gemini = places.home.join(".gemini");
     let antigravity_installed =
@@ -508,6 +526,98 @@ fn disconnect_codex(dir: &Path) -> Result<Outcome> {
         "hooks removed from {}",
         path.display()
     )))
+}
+
+// ---- GitHub Copilot's agent ---------------------------------------------------------------
+
+const COPILOT_HOOKS: &str = include_str!("../../../adapters/copilot/hooks.json");
+
+/// The file of ours in Copilot's user hooks folder. Copilot runs every `*.json` there, so
+/// Hindsight owns this one whole and never edits anyone else's.
+const COPILOT_HOOKS_FILE: &str = "hindsight.json";
+
+/// Copilot's hook commands for this binary: one for a POSIX shell (`bash`) and one for
+/// PowerShell. In PowerShell a quoted path followed by arguments is a parse error, so the
+/// path is called with `&`, in single quotes (a `'` in it doubled).
+fn copilot_hook_commands(exe: &Path) -> (String, String) {
+    let ps = exe.to_string_lossy().replace('\'', "''");
+    let sh = exe.to_string_lossy().replace('\\', "/");
+    (
+        format!("\"{sh}\" emit --source copilot"),
+        format!("& '{ps}' emit --source copilot"),
+    )
+}
+
+/// The hooks file for this binary: the template with each hook's commands filled in.
+fn copilot_hooks_file(exe: &Path) -> Result<String> {
+    let mut template: Value = serde_json::from_str(COPILOT_HOOKS).context("hooks template")?;
+    let (bash, powershell) = copilot_hook_commands(exe);
+    let Some(events) = template.get_mut("hooks").and_then(Value::as_object_mut) else {
+        bail!("the hooks template has no hooks");
+    };
+    for hook in events
+        .values_mut()
+        .filter_map(Value::as_array_mut)
+        .flatten()
+    {
+        hook["bash"] = Value::String(bash.clone());
+        hook["powershell"] = Value::String(powershell.clone());
+    }
+    let mut out = serde_json::to_string_pretty(&template)?;
+    out.push('\n');
+    Ok(out)
+}
+
+fn is_our_copilot_file(contents: &str) -> bool {
+    contents.contains("hindsight-daemon") && contents.contains("emit --source copilot")
+}
+
+/// Copilot's agent (VS Code's agent mode and the CLI), through `hooks/hindsight.json` in
+/// Copilot's folder. Copilot reads the folder when a session starts; nothing is trusted or
+/// approved. Nothing is written if Copilot isn't there, or if a file of that name is
+/// someone else's.
+fn connect_copilot_hooks(dir: &Path, installed: bool, exe: &Path) -> Result<Outcome> {
+    if !installed {
+        return Ok(Outcome::NotInstalled);
+    }
+    let path = dir.join("hooks").join(COPILOT_HOOKS_FILE);
+    let wanted = copilot_hooks_file(exe)?;
+    match read_optional(&path)? {
+        Some(current) if current == wanted => return Ok(Outcome::AlreadyConnected),
+        Some(current) if !is_our_copilot_file(&current) => {
+            return Ok(Outcome::Skipped(format!(
+                "{} already exists and isn't Hindsight's",
+                path.display()
+            )));
+        }
+        _ => {}
+    }
+    std::fs::create_dir_all(path.parent().unwrap_or(dir))
+        .with_context(|| format!("creating {}", dir.display()))?;
+    write_atomic(&path, &wanted)?;
+    Ok(Outcome::Connected(format!(
+        "hooks added to {}",
+        path.display()
+    )))
+}
+
+fn disconnect_copilot_hooks(dir: &Path, installed: bool) -> Result<Outcome> {
+    let path = dir.join("hooks").join(COPILOT_HOOKS_FILE);
+    match read_optional(&path)? {
+        Some(current) if is_our_copilot_file(&current) => {
+            std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+            // The folder goes too if it was made for this and is empty; Copilot's own
+            // folder stays.
+            let _ = std::fs::remove_dir(dir.join("hooks"));
+            Ok(Outcome::Disconnected(format!(
+                "hooks removed from {}",
+                path.display()
+            )))
+        }
+        Some(_) => Ok(Outcome::NotConnected),
+        None if installed => Ok(Outcome::NotConnected),
+        None => Ok(Outcome::NotInstalled),
+    }
 }
 
 // ---- Cursor's agent -----------------------------------------------------------------------
@@ -1308,6 +1418,107 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn copilot_hooks_are_a_file_of_ours_and_leave_without_a_trace() {
+        let dir = temp_dir("copilot");
+        let hooks = dir.join("hooks");
+        let ours = hooks.join("hindsight.json");
+
+        // Not installed: nothing is made.
+        let absent = dir.join("absent");
+        assert_eq!(
+            connect_copilot_hooks(&absent, false, &exe()).unwrap(),
+            Outcome::NotInstalled
+        );
+        assert!(!absent.exists());
+        assert_eq!(
+            disconnect_copilot_hooks(&absent, false).unwrap(),
+            Outcome::NotInstalled
+        );
+
+        assert!(matches!(
+            connect_copilot_hooks(&dir, true, &exe()).unwrap(),
+            Outcome::Connected(_)
+        ));
+        let written: Value =
+            serde_json::from_str(&std::fs::read_to_string(&ours).unwrap()).unwrap();
+        assert_eq!(written["version"], 1);
+        let events = written["hooks"].as_object().unwrap();
+        let (bash, powershell) = copilot_hook_commands(&exe());
+        assert_eq!(
+            bash,
+            "\"C:/Users/Some One/AppData/Local/Hindsight/hindsight-daemon.exe\" emit --source copilot"
+        );
+        assert_eq!(
+            powershell,
+            r"& 'C:\Users\Some One\AppData\Local\Hindsight\hindsight-daemon.exe' emit --source copilot"
+        );
+        for (event, list) in events {
+            let hook = &list[0];
+            assert_eq!(hook["type"], "command", "{event}");
+            assert_eq!(hook["bash"], bash.as_str(), "{event}");
+            assert_eq!(hook["powershell"], powershell.as_str(), "{event}");
+            assert!(
+                hook["timeoutSec"].as_u64().is_some_and(|t| t <= 10),
+                "{event}"
+            );
+            // Every event we ask Copilot for is one the daemon turns into something.
+            let payload = serde_json::json!({"hook_event_name": event,
+                "prompt": "x", "tool_name": "t", "session_id": "s"});
+            assert!(
+                crate::copilot::translate(&payload)
+                    .hook_event_name
+                    .is_some(),
+                "{event}"
+            );
+        }
+        assert_eq!(events.len(), 4);
+
+        assert_eq!(
+            connect_copilot_hooks(&dir, true, &exe()).unwrap(),
+            Outcome::AlreadyConnected
+        );
+        // The daemon moved: the file follows it.
+        let moved = PathBuf::from("/home/me/.local/bin/hindsight-daemon");
+        assert!(matches!(
+            connect_copilot_hooks(&dir, true, &moved).unwrap(),
+            Outcome::Connected(_)
+        ));
+        assert!(std::fs::read_to_string(&ours)
+            .unwrap()
+            .contains("/home/me/.local/bin/hindsight-daemon"));
+
+        // Hooks of yours in the same folder are never touched.
+        let yours = hooks.join("lint.json");
+        std::fs::write(&yours, r#"{"version":1,"hooks":{}}"#).unwrap();
+        assert!(matches!(
+            disconnect_copilot_hooks(&dir, true).unwrap(),
+            Outcome::Disconnected(_)
+        ));
+        assert!(!ours.exists());
+        assert!(yours.exists());
+        assert_eq!(
+            disconnect_copilot_hooks(&dir, true).unwrap(),
+            Outcome::NotConnected
+        );
+
+        // A file of that name that isn't ours is left alone, both ways.
+        std::fs::write(&ours, r#"{"version":1,"hooks":{}}"#).unwrap();
+        assert!(matches!(
+            connect_copilot_hooks(&dir, true, &exe()).unwrap(),
+            Outcome::Skipped(_)
+        ));
+        assert_eq!(
+            disconnect_copilot_hooks(&dir, true).unwrap(),
+            Outcome::NotConnected
+        );
+        assert_eq!(
+            std::fs::read_to_string(&ours).unwrap(),
+            r#"{"version":1,"hooks":{}}"#
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

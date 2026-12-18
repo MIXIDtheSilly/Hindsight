@@ -30,8 +30,20 @@ pub const CURSOR_AGENT: &str = "cursor-agent";
 /// The name the events of Antigravity's agent carry in [`Source::Other`].
 pub const ANTIGRAVITY_AGENT: &str = "antigravity-agent";
 
+/// The name the events of GitHub Copilot's agent carry in [`Source::Other`]: agent mode in
+/// VS Code and the Copilot CLI, which share one hooks format. Typing in VS Code is
+/// [`Source::Editor`].
+pub const COPILOT: &str = "copilot";
+
 /// The agents that travel as [`Source::Other`].
-const OTHER_AGENTS: [&str; 5] = [OPENCODE, ZED_AGENT, CODEX, CURSOR_AGENT, ANTIGRAVITY_AGENT];
+const OTHER_AGENTS: [&str; 6] = [
+    OPENCODE,
+    ZED_AGENT,
+    CODEX,
+    CURSOR_AGENT,
+    ANTIGRAVITY_AGENT,
+    COPILOT,
+];
 
 /// What produced the event.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -57,6 +69,7 @@ impl Source {
             "codex" => Source::codex(),
             "cursor-agent" => Source::cursor_agent(),
             "antigravity-agent" => Source::antigravity_agent(),
+            "copilot" => Source::copilot(),
             "editor" => Source::Editor,
             "desktop" => Source::Desktop,
             "daemon" => Source::Daemon,
@@ -90,6 +103,11 @@ impl Source {
     /// Antigravity's agent. Like OpenCode, it travels as `Other`.
     pub fn antigravity_agent() -> Source {
         Source::Other(ANTIGRAVITY_AGENT.into())
+    }
+
+    /// GitHub Copilot's agent. Like OpenCode, it travels as `Other`.
+    pub fn copilot() -> Source {
+        Source::Other(COPILOT.into())
     }
 
     /// A coding agent: a source whose runs, tool calls and commits are the agent's own work.
@@ -617,9 +635,13 @@ mod tests {
             Source::codex(),
             Source::cursor_agent(),
             Source::antigravity_agent(),
+            Source::copilot(),
         ] {
             assert!(agent.is_agent());
         }
+        assert_eq!(Source::parse("Copilot"), Source::copilot());
+        // An editor reporting from Copilot's own window isn't the agent.
+        assert!(!Source::parse("copilot-chat").is_agent());
         // Typing in Cursor comes from the editor extension: it's you, not the agent.
         assert!(!Source::parse("cursor").is_agent());
     }

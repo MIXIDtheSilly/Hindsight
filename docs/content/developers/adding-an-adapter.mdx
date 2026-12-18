@@ -13,7 +13,7 @@ Pick the one the tool already makes easy.
 
 | Way | Used by | Good when |
 |---|---|---|
-| `hindsight-daemon emit --source <name>` with JSON on stdin | Claude Code, Codex, Cursor, Antigravity, OpenCode | The tool can run a command on events (hooks). |
+| `hindsight-daemon emit --source <name>` with JSON on stdin | Claude Code, Codex, Copilot, Cursor, Antigravity, OpenCode | The tool can run a command on events (hooks). |
 | `POST /v1/editor` on the local API | The VS Code extension | The tool is an editor you can write an extension for. |
 | `POST /v1/events` on the local API | Anything else | You can build whole events yourself. |
 | The daemon as a language server (`hindsight-daemon lsp`) | Zed | The tool has no way to watch edits except by being a language server. |
@@ -92,7 +92,7 @@ echo '{"hook_event_name":"UserPromptSubmit","session_id":"abc","cwd":"/home/me/m
 hindsight-daemon status
 ```
 
-If the tool's payloads look different from Claude Code's, translate them in the daemon rather than in the tool. Codex, Cursor and Antigravity each have a module (`codex.rs`, `cursor.rs`, `antigravity.rs`) that maps their payloads into the same `HookInput` struct. The OpenCode plugin does the opposite and does its translating in TypeScript (`adapters/opencode/src/payload.ts`) before calling `emit`.
+If the tool's payloads look different from Claude Code's, translate them in the daemon rather than in the tool. Codex, Copilot, Cursor and Antigravity each have a module (`codex.rs`, `copilot.rs`, `cursor.rs`, `antigravity.rs`) that maps their payloads into the same `HookInput` struct. The OpenCode plugin does the opposite and does its translating in TypeScript (`adapters/opencode/src/payload.ts`) before calling `emit`.
 
 ## The local API route
 
@@ -124,7 +124,7 @@ The VS Code extension (`adapters/vscode/src/daemon.ts`) is a good model for bein
 
 `hindsight-daemon connect` runs in the installer and every time the desktop app starts. It goes through each tool in turn and does the same few things:
 
-1. Skips the tool if it isn't installed. It looks for the tool's config folder (`~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.gemini`, `$XDG_CONFIG_HOME/opencode` or `~/.config/opencode`) or its command-line tool.
+1. Skips the tool if it isn't installed. It looks for the tool's config folder (`~/.claude`, `$CODEX_HOME` or `~/.codex`, `$COPILOT_HOME` or `~/.copilot`, `~/.cursor`, `~/.gemini`, `$XDG_CONFIG_HOME/opencode` or `~/.config/opencode`) or its command-line tool.
 2. Loads the tool's config and the adapter's template. The templates are `adapters/*/hooks.json`, compiled into the daemon with `include_str!`.
 3. Removes any hook of ours it finds (anything running `hindsight-daemon ... emit`), then adds the template's hooks with the full path of the running daemon, so nothing has to be on `PATH`.
 4. If nothing changed, reports `already connected` and writes nothing. If something did, keeps a one-time backup (Claude Code's is `settings.json.before-hindsight`) and replaces the file in one step, so a crash never leaves half a file.
