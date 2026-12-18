@@ -138,6 +138,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/review/v1/users/{id}/time", get(review::time))
         .route("/api/review/v1/users/{id}/spans", get(review::spans))
         .route("/api/review/v1/users/{id}/days", get(review::days))
+        .route("/api/review/v1/users/{id}/files", get(review::files))
         .route("/api/review/v1/users/{id}/commits", get(review::commits))
         .route("/api/review/v1/users/{id}/flags", get(review::flags))
         .route("/api/review/v1/users/{id}/timeline", get(review::timeline))

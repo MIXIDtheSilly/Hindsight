@@ -135,19 +135,19 @@
 
   {#if open}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <ul bind:this={menu} id="{uid}-menu" class="menu" class:up role="listbox" tabindex="0" aria-labelledby={labelledby}
+    <ul bind:this={menu} id="{uid}-menu" class="st-menu menu" class:up role="listbox" tabindex="0" aria-labelledby={labelledby}
       aria-activedescendant="{uid}-opt-{active}" onkeydown={onMenuKey}>
       {#each choices as c, i (c.value)}
-        {#if c.rule}<li class="rule" role="presentation"></li>{/if}
+        {#if c.rule}<li class="st-menu-rule" role="presentation"></li>{/if}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <li id="{uid}-opt-{i}" role="option" class="option" class:active={i === active} aria-selected={c.value === value}
+        <li id="{uid}-opt-{i}" role="option" class="st-option" class:active={i === active} aria-selected={c.value === value}
           onclick={() => choose(c)} onpointermove={() => (active = i)}>
-          <span class="text">
-            <span class="label">{c.label}</span>
-            {#if c.hint}<span class="hint">{c.hint}</span>{/if}
+          <span class="st-option-text">
+            <span class="st-option-label">{c.label}</span>
+            {#if c.hint}<span class="st-option-hint">{c.hint}</span>{/if}
           </span>
           {#if c.value === value}
-            <svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <svg class="st-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
           {/if}
         </li>
       {/each}
@@ -208,16 +208,7 @@
     right: 0;
     z-index: 50;
     min-width: 100%;
-    margin: 0;
-    padding: 4px;
-    list-style: none;
-    background: var(--raised);
-    border: 1px solid var(--line-strong);
-    border-radius: 12px;
-    box-shadow: var(--shadow-pop);
-    outline: 0;
     transform-origin: 100% 0;
-    animation: menu-in 140ms var(--ease-enter) both;
   }
 
   .menu.up {
@@ -226,75 +217,8 @@
     transform-origin: 100% 100%;
   }
 
-  .option {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 40px;
-    padding: 6px 10px;
-    border-radius: 8px;
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .option.active {
-    background: color-mix(in srgb, var(--ink) 7%, transparent);
-  }
-
-  .text {
-    display: grid;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .label {
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--ink);
-    white-space: nowrap;
-  }
-
-  .hint {
-    font-size: 12px;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-
-  .check {
-    width: 16px;
-    height: 16px;
-    flex-shrink: 0;
-    color: var(--accent);
-  }
-
-  .rule {
-    height: 1px;
-    margin: 4px 6px;
-    background: var(--line);
-  }
-
-  @keyframes menu-in {
-    from {
-      opacity: 0;
-      transform: translateY(-4px) scale(0.97);
-    }
-  }
-
-  .menu.up {
-    animation-name: menu-in-up;
-  }
-
-  @keyframes menu-in-up {
-    from {
-      opacity: 0;
-      transform: translateY(4px) scale(0.97);
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .menu,
     .st-chevron {
-      animation: none;
       transition: none;
     }
   }

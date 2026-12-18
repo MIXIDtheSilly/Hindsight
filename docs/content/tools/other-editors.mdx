@@ -48,10 +48,10 @@ What each heartbeat becomes:
 | A save, or lines you changed | Editor activity, something you did |
 | Opening a file or moving around in it | Presence only |
 | Category `code reviewing` | A diff review |
-| Category `browsing`, `researching` or `learning`, or a `domain` | Browser research |
+| Category `browsing`, `researching` or `learning`, or a `domain` | Dropped: visiting a site isn't work on the project |
 | Category `ai coding` | Dropped, since the editor's AI wrote it |
 
-The file or domain is hashed. A heartbeat more than 5 minutes in the future or 7 days old is refused, and a bulk
+The file is hashed. A heartbeat more than 5 minutes in the future or 7 days old is refused, and a bulk
 request takes at most 1000. The daemon answers the status bar request too, with today's total.
 
 This route is a legacy one. Heartbeats can't say how much you typed or which lines were yours, which the Hindsight

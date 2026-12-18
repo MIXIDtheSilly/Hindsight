@@ -54,8 +54,8 @@ your computer. It key-hashes each line, keeps only the hash, and drops the text.
 counts which committed lines are yours and which the agent wrote. Lines under 12 characters and over 2,000 are skipped.
 Only the counts are uploaded.
 
-Each report carries the file's path, the editor's name, and the workspace folder. The daemon hashes the path and
-drops the rest.
+Each report carries the file's path, the editor's name, and the workspace folder. The daemon keeps a hash of the
+path and the part inside the project (`src/lib.rs`), and drops the rest.
 
 ## The status bar
 

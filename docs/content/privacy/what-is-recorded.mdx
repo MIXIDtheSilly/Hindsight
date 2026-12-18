@@ -44,13 +44,14 @@ An edit in VS Code looks like this:
     "typed_permille": 250,
     "deleted_keys": 6,
     "entity_hash": "41c8…07fe",
+    "file_path": "src/lib.rs",
     "language": "Rust",
     "app": "VS Code"
   }
 }
 ```
 
-You changed 120 characters in a Rust file, and a quarter of them were typed by hand. The file's name isn't in there, only a keyed hash of its path.
+You changed 120 characters in `src/lib.rs`, and a quarter of them were typed by hand. The path is the file's place in its project. Where the project sits on your computer isn't in there.
 
 ## The closed list of fields
 
@@ -64,6 +65,7 @@ An event's `meta` is a closed struct. A field that isn't on this list is rejecte
 | `content_hash` | Keyed hash of the text | Prompts, Byte answers and notes |
 | `session_hash` | Keyed hash of the agent's session id | Agent events |
 | `entity_hash` | Keyed hash of a file's path | Tool calls, editor events |
+| `file_path` | The file's path inside its project, like `src/lib.rs`. Never a file outside the project, and never where the project is | Tool calls, editor events |
 | `tool_name` | The tool's name, like `Edit` or `Bash` | Tool calls |
 | `language` | Programming language, from the file's extension | Tool calls, editor events |
 | `lines_added`, `lines_removed` | Line counts | Tool calls, commits |
@@ -82,7 +84,7 @@ An event's `meta` is a closed struct. A field that isn't on this list is rejecte
 | `evidence_hash` | A salted hash that commits to a snapshot's picture | Snapshots |
 | `receipt` | The server's upload receipt | Receipt events, which carry nothing else |
 
-Outside `meta`, an event has `schema_version`, `id`, `ts`, `source`, `kind` and `project`. The project name is usually the folder name of the git repo you were working in. `source` is one of `claude_code`, `editor`, `desktop`, `daemon`, `browser`, `git`, or the name of another agent (`opencode`, `zed-agent`, `codex`, `cursor-agent`, `antigravity-agent`, `gemini-cli`).
+Outside `meta`, an event has `schema_version`, `id`, `ts`, `source`, `kind` and `project`. The project name is usually the folder name of the git repo you were working in. `source` is one of `claude_code`, `editor`, `desktop`, `daemon`, `browser`, `git`, or the name of another agent (`opencode`, `zed-agent`, `codex`, `cursor-agent`, `antigravity-agent`, `copilot`, `gemini-cli`).
 
 A few of these are free text that the daemon fills in: `project`, `tool_name` and `language`. They come from folder names, tool names and file extensions, not from your content. The server sets aside an event whose project is longer than 512 characters or whose other short fields are over 128.
 
@@ -95,13 +97,13 @@ The VS Code and Cursor extension and the Zed language server tell the daemon wha
 
 Reading a file nobody edited records nothing. When an agent edits a file, the daemon remembers a hash of the path and the time for 24 hours, only on your computer, so that your next read of that file can count as a review of that edit.
 
-The extension sends the file's path to the daemon so it can name the project and the language. The daemon hashes the path and throws the path away. The extension also sends the lines you typed, which the daemon hashes with your key and drops (see [Only on your computer](#only-on-your-computer)). If you point a WakaTime or Hackatime plugin at the daemon, its file path or domain is hashed the same way.
+The extension sends the file's path to the daemon so it can name the project and the language. The daemon keeps a hash of it and the part inside the project (`src/lib.rs`), and throws the rest away. The extension also sends the lines you typed, which the daemon hashes with your key and drops (see [Only on your computer](#only-on-your-computer)). If you point a WakaTime or Hackatime plugin at the daemon, its file path is only hashed, and a browser plugin's heartbeats are dropped.
 
 ## Agents
 
 Each agent reaches Hindsight through its own hooks or log files. In every case the prompt, the files and the tool output are read for a length, a line count or a hash, and then dropped.
 
-**Claude Code.** On each prompt: its length and hash. On each tool call: the tool's name, how long it took, whether it failed, a hash of the file path, the language, and how many lines it added and removed. A failed call's error message is never read. When a run finishes, the daemon reads the session's transcript for the model id, the token counts and how many characters of reply you were shown, and for whether you stopped the run. It keeps nothing else from the transcript.
+**Claude Code.** On each prompt: its length and hash. On each tool call: the tool's name, how long it took, whether it failed, the file's path inside the project and a hash of it, the language, and how many lines it added and removed. A failed call's error message is never read. When a run finishes, the daemon reads the session's transcript for the model id, the token counts and how many characters of reply you were shown, and for whether you stopped the run. It keeps nothing else from the transcript.
 
 **OpenCode.** The plugin sends the same payloads as Claude Code, with the run's token counts added, since OpenCode keeps no transcript.
 
@@ -111,11 +113,29 @@ Each agent reaches Hindsight through its own hooks or log files. In every case t
 
 **Antigravity.** The daemon reads the conversation transcript for step types, times, token counts and the model. Your prompts count for a length and a hash. A failed tool's error is checked only for whether it's empty.
 
-**Gemini CLI.** The same hook payloads as Claude Code: a prompt becomes a length and a hash, and a tool call becomes its name, how long it took (from the time between its two hooks), whether it failed, a hash of the file path, the language, and lines added and removed. A failed call's error is only checked for being there. When a run finishes, the daemon reads the session's chat file for the token counts, the model id and how many characters the agent wrote, and the first line of it to see whether the session is a subagent's. To tell a headless `gemini -p` from you, the daemon looks at the command line of the `gemini` process that runs the hook, once per session, for `-p` or `--prompt`, and keeps only the yes or no.
+**Gemini CLI.** The same hook payloads as Claude Code: a prompt becomes a length and a hash, and a tool call becomes its name, how long it took (from the time between its two hooks), whether it failed, the file's path inside the project and a hash of it, the language, and lines added and removed. A failed call's error is only checked for being there. When a run finishes, the daemon reads the session's chat file for the token counts, the model id and how many characters the agent wrote, and the first line of it to see whether the session is a subagent's. To tell a headless `gemini -p` from you, the daemon looks at the command line of the `gemini` process that runs the hook, once per session, for `-p` or `--prompt`, and keeps only the yes or no.
 
-**Zed's own agent.** It has no hooks, so the daemon reads Zed's saved threads, read-only. A prompt becomes a length and a hash. A tool call becomes its name, line counts and a hash of the file's path.
+**Zed's own agent.** It has no hooks, so the daemon reads Zed's saved threads, read-only. A prompt becomes a length and a hash. A tool call becomes its name, line counts, and the file's path inside the project with a hash of it.
+
+**Copilot's agent.** Its hooks, plus the session log its runtime keeps. [Exactly what is read is below](#copilot).
 
 Prompts that nobody typed don't count as prompts. That covers background-task notices Claude Code feeds itself, a Codex subagent's task, and anything sent to a headless `claude -p`, `codex exec` or `gemini -p`, and a Gemini CLI subagent's task. They start an agent run and nothing else.
+
+### Copilot
+
+GitHub Copilot's agent (VS Code's agent mode and the Copilot CLI) reports through hooks. The daemon also reads the session log Copilot's runtime keeps. This is everything that is read, and what happens to it.
+
+**Read from a hook, then dropped or reduced:**
+
+- **Your prompt.** Kept as `text_len` and `content_hash`. The text is dropped.
+- **A tool call.** Kept: the tool's name (Copilot's file-edit tools are named `Edit`, `Write`, `MultiEdit` or `apply_patch`), whether it failed, a keyed hash of the one file path it names, the language from that file's extension, and the lines added and removed, counted from the edit's own text. The edit's text, a command and the path itself are dropped. Hashes of the code lines an edit added stay on your computer only, as for the other agents.
+- **The session id.** Kept only as `session_hash`.
+
+**Never read:** a tool's result, a failed call's error message, the `transcript_path` a hook names, and a subagent's response.
+
+**Read from Copilot's session log.** Copilot's runtime writes each session to `session-state/<session>/events.jsonl` in its folder (`~/.copilot`, or `$COPILOT_HOME`). The daemon opens that file read-only at three moments. When a run stops, it keeps from the new lines the model's id, the tokens each model call used and how many characters of reply the agent showed. When a tool call finishes, it keeps the time between the call's start and end. At your next prompt, if you pressed Stop in between, it keeps when you did and what that run used, because Copilot runs no hook for a stop. Your messages, the agent's reasoning, the text it showed, tool arguments and results, the system prompt and the session's title are read past and not kept. Where the daemon got to in the file is kept in the local database, so nothing is counted twice.
+
+Prompts sent by a subagent aren't yours and don't count as prompts. They start an agent run and nothing else.
 
 ## Byte
 

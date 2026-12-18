@@ -461,6 +461,59 @@ pub async fn days(
     )))
 }
 
+/// Longest window `/files` covers: it's worked out from the events when asked.
+pub const FILES_MAX_DAYS: i64 = 31;
+
+#[derive(Debug, Serialize)]
+pub struct Files {
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+    pub files: Vec<hindsight_core::files::FileTime>,
+}
+
+/// `GET /users/{id}/files` (`review:timeline`): credited time per file, each named relative
+/// to its project. A `path` of `null` is the project's time with no file touched recently.
+pub async fn files(
+    State(s): State<AppState>,
+    auth: ApiAuth,
+    Path(id): Path<String>,
+    Query(q): Query<WindowQuery>,
+) -> AppResult<Json<About<Files>>> {
+    auth.require("review:timeline")?;
+    let now = Utc::now();
+    let w = timedata::window(
+        q.start.as_deref(),
+        q.end.as_deref(),
+        DETAIL_DEFAULT_DAYS,
+        now,
+    )
+    .map_err(bad)?;
+    if w.end - w.start > Duration::days(FILES_MAX_DAYS) {
+        return Err(AppError::bad_request(format!(
+            "range too large for files (max {FILES_MAX_DAYS} days)"
+        )));
+    }
+    let project = timedata::one_project(q.project.as_deref()).map_err(bad)?;
+    let t = target(&s.pool, &id).await?;
+    let mut params = window_params(&w);
+    params["project"] = json!(project);
+    log(&s.pool, &auth, t.id, "files", params).await?;
+    let mut files =
+        crate::credit::file_time(&s.pool, t.id, (w.start, w.end), &s.cfg.attention(), now).await?;
+    if let Some(wanted) = &project {
+        let key = |name: &str| name.trim().to_lowercase();
+        files.retain(|f| f.project.as_deref().is_some_and(|p| key(p) == key(wanted)));
+    }
+    Ok(Json(About::new(
+        t,
+        Files {
+            start: w.start,
+            end: w.end,
+            files,
+        },
+    )))
+}
+
 #[derive(Debug, Serialize)]
 pub struct Commits {
     pub start: DateTime<Utc>,

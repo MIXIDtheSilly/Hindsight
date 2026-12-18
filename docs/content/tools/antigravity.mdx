@@ -46,7 +46,7 @@ Antigravity has no prompt hook, so Hindsight builds a run from what it does have
 - **Your prompts.** They come from Antigravity's transcript file, which the daemon reads for each prompt's time,
   length and a keyed hash. A prompt sent while the agent was still busy is picked up from the transcript too.
 - **Tool calls.** The tool name, and whether it failed. For `write_file`, `edit_file`, `replace_file_content` and the
-  like, it counts lines added and removed and takes a language and hashed path.
+  like, it counts lines added and removed and takes a language and the path inside the project, and a hash of it.
 - **Tokens and model.** Also from the transcript: each response's input, cached input and output tokens, and the
   model name (`auto` isn't a name, so it's left out).
 

@@ -24,6 +24,7 @@ mod byte;
 mod codex;
 mod config;
 mod connect;
+mod copilot;
 mod cursor;
 mod db;
 mod editor;
@@ -203,8 +204,10 @@ fn real_main(cli: Cli) -> Result<()> {
                     root.display()
                 ),
             }
-            if let Some(project) = hook::project_from_cwd(&root.to_string_lossy()) {
-                Db::open(&cfg.db_path())?.upsert_repo(&project, &root.to_string_lossy())?;
+            if let Some(project) = git::project_name(&root) {
+                // The main repo's path, even from a worktree (see `git::recorded_root`).
+                let recorded = git::recorded_root(&root);
+                Db::open(&cfg.db_path())?.upsert_repo(&project, &recorded.to_string_lossy())?;
             }
             Ok(())
         }
@@ -287,12 +290,22 @@ fn emit(source: &str) -> Result<()> {
     } else {
         None
     };
+    // Copilot's tools and events are renamed to Claude Code's (see `copilot`). It reads a
+    // hook's stdout only to act on a JSON answer, and an empty one is the safe answer.
+    let copilot_payload = if source == Source::copilot() {
+        Some(serde_json::from_str::<serde_json::Value>(&raw).context("parsing hook JSON")?)
+    } else {
+        None
+    };
     let mut input: hook::HookInput = match (&cursor_payload, &antigravity_payload, &gemini_payload)
     {
         (Some(v), _, _) => cursor::translate(v),
         (_, Some(v), _) => antigravity::translate(v),
         (_, _, Some(v)) => gemini::translate(v),
-        _ => serde_json::from_str(&raw).context("parsing hook JSON")?,
+        _ => match &copilot_payload {
+            Some(v) => copilot::translate(v),
+            None => serde_json::from_str(&raw).context("parsing hook JSON")?,
+        },
     };
     // Hooks inherit Claude Code's environment, which says whether the session is headless.
     if source == Source::ClaudeCode {
@@ -302,12 +315,10 @@ fn emit(source: &str) -> Result<()> {
             var("CLAUDE_CODE_ENTRYPOINT").as_deref(),
         );
     }
-    // Codex's transcript says whether this is a headless `codex exec`; only a prompt needs it.
+    // Codex's transcript, or its lack of one, says whether a program sent the prompt; only a
+    // prompt needs it.
     if source == Source::codex() && input.hook_event_name.as_deref() == Some("UserPromptSubmit") {
-        input.headless = input
-            .transcript_path
-            .as_deref()
-            .is_some_and(|p| codex::is_headless(std::path::Path::new(p)));
+        input.headless = codex::prompt_is_headless(input.transcript_path.as_deref());
     }
 
     let db = Db::open(&cfg.db_path())?;
@@ -325,11 +336,38 @@ fn emit(source: &str) -> Result<()> {
     if let Some(v) = &gemini_payload {
         gemini::annotate(&db, &hasher, v, &mut input, now)?;
     }
-    // Antigravity's prompts and tokens are in its transcript.
+    // Copilot's hooks carry no model, tokens or tool duration: they're read from the session's
+    // log (see `copilot`), when there is one.
+    if let Some(v) = &copilot_payload {
+        match input.hook_event_name.as_deref() {
+            Some("Stop") => input.agent_usage = copilot::run_usage(&db, &hasher, &input),
+            Some("PostToolUse" | "PostToolUseFailure") => {
+                input.duration_ms = copilot::tool_duration(v);
+            }
+            _ => {}
+        }
+    }
+    // Stopping Copilot's agent runs no hook: its log says when, and the next prompt finds out.
     let mut from_transcript = Vec::new();
+    if copilot_payload.is_some() && input.hook_event_name.as_deref() == Some("UserPromptSubmit") {
+        for run in copilot::stopped_runs(&db, &hasher, &input) {
+            let mut fin = hindsight_core::Event::new(
+                run.at.unwrap_or(now),
+                source.clone(),
+                EventKind::AgentRunFinished,
+            )
+            .with_project(input.cwd.as_deref().and_then(hook::project_from_cwd));
+            fin.meta.session_hash = input.session_id.as_deref().map(|s| hasher.hash(s));
+            fin.meta.interrupts = Some(1);
+            attach_usage(&mut fin, &run.usage.tokens(), run.usage.model.clone());
+            attach_reply(&mut fin, run.usage.reply_chars.unwrap_or(0));
+            from_transcript.push(fin);
+        }
+    }
+    // Antigravity's prompts and tokens are in its transcript.
     if let Some(v) = &antigravity_payload {
         let turn = antigravity::read_turn(&db, &hasher, v, now, false)?;
-        from_transcript = turn.events;
+        from_transcript.extend(turn.events);
         input.agent_usage = turn.usage;
     }
     let mut events = hook::map_hook(&input, source.clone(), now, &hasher);
@@ -457,7 +495,9 @@ pub(crate) fn note_repo(db: &Db, project: &str, cwd: &str) -> Result<()> {
     let Some(root) = git::repo_root(std::path::Path::new(cwd)) else {
         return Ok(());
     };
-    let root_s = root.to_string_lossy().into_owned();
+    // The repo's own path, whichever of its worktrees this is (see `git::recorded_root`); the
+    // hook goes in the repo's shared `hooks/`, so it's checked once for all of them.
+    let root_s = git::recorded_root(&root).to_string_lossy().into_owned();
     if db.repo_root(project)?.as_deref() != Some(root_s.as_str()) {
         db.upsert_repo(project, &root_s)?;
     }
@@ -517,7 +557,9 @@ fn git_hook() -> Result<()> {
     let mut event = git::commit_event(&root, Utc::now(), agent);
     let db = Db::open(&cfg.db_path())?;
     if let Some(p) = &event.project {
-        db.upsert_repo(p, &root.to_string_lossy())?;
+        // `root` is the checkout the commit was made in, which every git command below runs
+        // in; the path kept for the project is the main repo's.
+        db.upsert_repo(p, &git::recorded_root(&root).to_string_lossy())?;
         // Who wrote the lines this commit adds: you, only if you typed them in an editor
         // with the Hindsight extension (it left a keyed hash of each line you typed).
         // Everything else (the agent's edits and shell commands, pastes, generated code)

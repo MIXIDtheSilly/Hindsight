@@ -1,7 +1,7 @@
 //! Attention crediting.
 //!
 //! Hours only count while the human is paying attention. Every *human signal* (prompt,
-//! editor activity, diff review, check-in answer, browser research, commit, or keyboard and
+//! editor activity, diff review, check-in answer, commit, or keyboard and
 //! mouse input while an agent app is the focused window) opens or extends an attention
 //! window of `N` seconds (default 35). The window closes early at a `FocusLost` event,
 //! when the agent app is no longer the focused window (another app, or minimized), unless
@@ -49,7 +49,7 @@
 //!   agent builds the whole project is there, but isn't contributing. So every credited
 //!   second (Hands-on and Watching) must lie within [`AttentionConfig::contribution_within`]
 //!   (default [`DEFAULT_CONTRIBUTION_SECS`]) of a *contribution*, before or after it: a
-//!   prompt, an edit, a diff review, an answer to Byte, research, your own commit (see
+//!   prompt, an edit, a diff review, an answer to Byte, your own commit (see
 //!   [`Event::is_contribution`]). Agent time outside that is Unattended; presence outside it
 //!   simply isn't counted.
 //! * **Reach**: not every contribution is worth the same. A quick reply (a prompt or an
@@ -150,7 +150,7 @@ pub const GLANCE_SECS: i64 = 15;
 /// credit the same events differently.** The server stores the version (with its configured
 /// windows) and recomputes everyone's stored time when it changes, so no minute stays
 /// credited under rules that no longer apply.
-pub const RULES_VERSION: u32 = 10;
+pub const RULES_VERSION: u32 = 11;
 
 /// How far after `e` credit may count, if `e` is a contribution: `full` (the configured
 /// contribution window), or at most [`QUICK_REPLY_SECS`] for a quick reply. See

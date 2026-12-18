@@ -88,7 +88,7 @@ Pictures are only readable by you. Not by the public stats, and not through the 
 
 ## How hashing works
 
-Prompts, session ids and file paths turn into hashes with BLAKE3 in keyed mode. The key is 32 random bytes made on your computer the first time it's needed, and it never leaves.
+Prompts, session ids and full file paths turn into hashes with BLAKE3 in keyed mode. The key is 32 random bytes made on your computer the first time it's needed, and it never leaves.
 
 The same text on the same computer always gives the same hash. That's how the server can tell you sent the same prompt again within the hour, and count the repeat for about a minute instead of the full stretch. A different computer has a different key, so its hashes don't match yours. And nobody can try guesses against a hash: a short prompt or a common file path is as safe as a long one, because without your key there's nothing to test it with.
 

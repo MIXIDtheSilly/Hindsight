@@ -48,7 +48,7 @@ each, one at a time and in order. It never fails a tool call or prints into Open
 - **Runs nobody prompted.** A finished background task or a queued message starts a run, but it isn't a prompt.
 - **Tool calls.** The tool, how long it took, and whether it failed (never why). Shell commands, file reads and tool
   output are never sent. File contents are sent only for the three tools that write files (`edit`, `write` and `patch`),
-  so lines can be counted and the path hashed.
+  so lines can be counted. The path is kept inside the project, and hashed.
 - **Tokens and model.** Added up over a run from each step, with reasoning tokens counted as output, and attached when
   the run ends. OpenCode keeps no transcript file, so the plugin counts them itself.
 - **Which window.** OpenCode starts one plugin per location and every one sees every location's events. The plugin

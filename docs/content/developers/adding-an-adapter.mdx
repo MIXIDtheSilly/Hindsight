@@ -13,7 +13,7 @@ Pick the one the tool already makes easy.
 
 | Way | Used by | Good when |
 |---|---|---|
-| `hindsight-daemon emit --source <name>` with JSON on stdin | Claude Code, Codex, Cursor, Antigravity, Gemini CLI, OpenCode | The tool can run a command on events (hooks). |
+| `hindsight-daemon emit --source <name>` with JSON on stdin | Claude Code, Codex, Copilot, Cursor, Antigravity, Gemini CLI, OpenCode | The tool can run a command on events (hooks). |
 | `POST /v1/editor` on the local API | The VS Code extension | The tool is an editor you can write an extension for. |
 | `POST /v1/events` on the local API | Anything else | You can build whole events yourself. |
 | The daemon as a language server (`hindsight-daemon lsp`) | Zed | The tool has no way to watch edits except by being a language server. |
@@ -45,12 +45,12 @@ Every route ends up storing the same thing: an event, as defined in `crates/hind
 | `editor_activity` | You edited a file. |
 | `diff_reviewed` | You looked at a diff or an agent's edit. |
 | `checkin_answered` | You answered Byte, wrote a note or took a snapshot. |
-| `browser_research` | Research in a browser. |
+| `browser_research` | Research in a browser. No longer recorded or counted; still read so old events parse. |
 | `commit` | A commit landed. |
 | `user_active`, `focus_lost` | Keyboard and mouse presence, and leaving the agent's window. |
 | `receipt` | The server's receipt for an upload. The daemon writes these, not adapters. |
 
-`meta` is a closed set of fields: lengths, counts, a typed-versus-pasted ratio (`typed_permille`), keyed hashes, a tool name, a language, token counts on finished runs, and a few more. An unknown field makes the whole event fail to parse. There is nowhere to put a prompt, a path or a line of code, and that's on purpose. `Event::check_text` also limits where each field may appear (token counts only on a finished run, a branch only on a commit or snapshot, and so on).
+`meta` is a closed set of fields: lengths, counts, a typed-versus-pasted ratio (`typed_permille`), keyed hashes, a tool name, a language, token counts on finished runs, and a few more. An unknown field makes the whole event fail to parse. There is nowhere to put a prompt or a line of code, and that's on purpose. A file's path only goes in `file_path`, relative to its project with `/` between folders, and only on tool calls and editor events. `Event::check_text` also limits where each field may appear (token counts only on a finished run, a branch only on a commit or snapshot, and so on).
 
 An event with a `source` name nobody recognizes is still stored. It just isn't treated as a coding agent. The agents the daemon knows by name are listed in `event.rs`.
 
@@ -66,7 +66,7 @@ The payload follows Claude Code's hook format. These fields are read, and anythi
 | `session_id` | Keyed-hashed into `session_hash`, never stored raw. |
 | `cwd` | Names the project: the directory of the nearest `.git` above it, else its own name. |
 | `prompt` | Only its length and a keyed hash are kept. |
-| `tool_name`, `tool_input` | The tool's name, plus a hashed file path, a language and lines added and removed. |
+| `tool_name`, `tool_input` | The tool's name, plus the file's path (hashed, and inside the project as `file_path`), a language and lines added and removed. |
 | `duration_ms`, `is_interrupt` | Tool timing, and whether a failed call was aborted. |
 | `transcript_path` | Where a run's token counts and your Esc presses are read from, on `Stop`. |
 | `agent_usage` | For tools with no transcript: `model`, `reply_chars`, `input`, `output`, `cache_read`, `cache_write`. |
@@ -92,7 +92,7 @@ echo '{"hook_event_name":"UserPromptSubmit","session_id":"abc","cwd":"/home/me/m
 hindsight-daemon status
 ```
 
-If the tool's payloads look different from Claude Code's, translate them in the daemon rather than in the tool. Codex, Cursor, Antigravity and Gemini CLI each have a module (`codex.rs`, `cursor.rs`, `antigravity.rs`, `gemini.rs`) that maps their payloads into the same `HookInput` struct. The OpenCode plugin does the opposite and does its translating in TypeScript (`adapters/opencode/src/payload.ts`) before calling `emit`.
+If the tool's payloads look different from Claude Code's, translate them in the daemon rather than in the tool. Codex, Copilot, Cursor, Antigravity and Gemini CLI each have a module (`codex.rs`, `copilot.rs`, `cursor.rs`, `antigravity.rs`, `gemini.rs`) that maps their payloads into the same `HookInput` struct. The OpenCode plugin does the opposite and does its translating in TypeScript (`adapters/opencode/src/payload.ts`) before calling `emit`.
 
 ## The local API route
 
@@ -107,7 +107,7 @@ The daemon's API listens on `127.0.0.1:5292` only. Authenticate with the content
 | `read` | You spent a while reading a file. | `file`. Only recorded if an agent edited that file since you last reviewed it. |
 | `lines` | The text of lines you typed. | `lines`, up to 2,000. They're hashed and the text dropped. A commit later uses them to count which lines were yours. Not an event. |
 
-Every report can carry `ts` (unix ms; not more than a minute ahead, not more than 10 minutes old), `file` (an absolute path, hashed), `workspace` (to name the project when the file isn't in a git repo) and `app` (the editor's own name, stored only if it's one of the names in `crates/hindsight-core/src/app.rs`). Unknown fields are rejected, and so is the whole request if one report is bad.
+Every report can carry `ts` (unix ms; not more than a minute ahead, not more than 10 minutes old), `file` (an absolute path, kept hashed and relative to its project), `workspace` (to name the project when the file isn't in a git repo) and `app` (the editor's own name, stored only if it's one of the names in `crates/hindsight-core/src/app.rs`). Unknown fields are rejected, and so is the whole request if one report is bad.
 
 ```bash
 curl -X POST http://127.0.0.1:5292/v1/editor \
@@ -124,7 +124,7 @@ The VS Code extension (`adapters/vscode/src/daemon.ts`) is a good model for bein
 
 `hindsight-daemon connect` runs in the installer and every time the desktop app starts. It goes through each tool in turn and does the same few things:
 
-1. Skips the tool if it isn't installed. It looks for the tool's config folder (`~/.claude`, `$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.gemini`, `$XDG_CONFIG_HOME/opencode` or `~/.config/opencode`) or its command-line tool.
+1. Skips the tool if it isn't installed. It looks for the tool's config folder (`~/.claude`, `$CODEX_HOME` or `~/.codex`, `$COPILOT_HOME` or `~/.copilot`, `~/.cursor`, `~/.gemini`, `$XDG_CONFIG_HOME/opencode` or `~/.config/opencode`) or its command-line tool.
 2. Loads the tool's config and the adapter's template. The templates are `adapters/*/hooks.json`, compiled into the daemon with `include_str!`.
 3. Removes any hook of ours it finds (anything running `hindsight-daemon ... emit`), then adds the template's hooks with the full path of the running daemon, so nothing has to be on `PATH`.
 4. If nothing changed, reports `already connected` and writes nothing. If something did, keeps a one-time backup (Claude Code's is `settings.json.before-hindsight`) and replaces the file in one step, so a crash never leaves half a file.

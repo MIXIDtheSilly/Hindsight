@@ -8,6 +8,7 @@ export default defineMeta({
     "index",
     "claude-code",
     "codex",
+    "copilot",
     "cursor",
     "antigravity",
     "gemini-cli",

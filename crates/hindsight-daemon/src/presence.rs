@@ -317,6 +317,13 @@ fn new_input(
     }
 }
 
+/// A held-back input is written within [`RECORD_EVERY_SECS`] and a sample of happening. One
+/// older than this was held across a stretch with no samples: the computer slept (or the OS
+/// stopped answering) right after it. Written on waking, its id would be minted hours after
+/// its time, which is what backdated activity looks like, so it's dropped instead: at most
+/// [`RECORD_EVERY_SECS`] of input, from just before the stretch.
+const STALE_PENDING_SECS: i64 = 60;
+
 /// An event to write: when, what, and in which agent app.
 type Sampled = (DateTime<Utc>, EventKind, Option<&'static str>);
 
@@ -336,6 +343,12 @@ struct Sampler {
 impl Sampler {
     fn step(&mut self, now: DateTime<Utc>, idle: Option<Duration>, focus: Focus) -> Vec<Sampled> {
         let mut out = Vec::new();
+        if self
+            .pending
+            .is_some_and(|(t, _)| (now - t).num_seconds() > STALE_PENDING_SECS)
+        {
+            self.pending = None;
+        }
         let input = idle.and_then(|idle| new_input(now, idle, self.seen));
         if input.is_some() {
             self.seen = input;
@@ -579,6 +592,26 @@ mod tests {
         assert!(s.step(ts(1005), secs(0), AGENT).is_empty()); // input at 1005, held back
         assert!(s.step(ts(1010), secs(5), AGENT).is_empty()); // no new input
         assert_eq!(s.step(ts(1015), secs(10), AGENT), [(ts(1005), UA, VS)]);
+    }
+
+    #[test]
+    fn input_held_back_across_a_sleep_is_dropped() {
+        let mut s = Sampler::default();
+        assert_eq!(s.step(ts(1000), secs(0), Unknown).len(), 1);
+        // Input at 1005, held back. Then the computer sleeps for ten hours and wakes with no
+        // new input: the held input would be dated ten hours before it was written.
+        assert!(s.step(ts(1005), secs(0), Unknown).is_empty());
+        assert!(s.step(ts(37_000), secs(3600), Unknown).is_empty());
+        // Nor is it flushed by switching away after waking.
+        let mut s = Sampler::default();
+        s.step(ts(1000), secs(0), AGENT);
+        s.step(ts(1005), secs(0), AGENT);
+        assert_eq!(
+            s.step(ts(37_000), secs(3600), Other),
+            [(ts(37_000), FL, VS)]
+        );
+        // Input after waking is recorded as usual.
+        assert_eq!(s.step(ts(37_005), secs(1), AGENT), [(ts(37_004), UA, VS)]);
     }
 
     #[test]

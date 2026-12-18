@@ -55,8 +55,8 @@ Hooks go in your user settings, so they apply to every project. A project's own 
   pasted a prompt, so that part is left blank.
 - **The run.** A prompt starts it, `Stop` ends it.
 - **Each tool call.** Which tool, how long it took, whether it failed (never why). For edits (`Write`, `Edit`,
-  `MultiEdit`) it also counts lines added and removed, notes the language from the file's extension, and keeps a
-  keyed hash of the path. The daemon also remembers, as a hash and for 24 hours, which files the agent edited. That's
+  `MultiEdit`) it also counts lines added and removed, notes the language from the file's extension, and keeps the
+  file's path inside the project (`src/lib.rs`) and a keyed hash of it. The daemon also remembers, as a hash and for 24 hours, which files the agent edited. That's
   how reading one of them in an editor with the Hindsight extension counts as reviewing it.
 - **Tokens.** When a run finishes, the daemon reads the new part of the session transcript for token counts, the
   model name and how much text the agent showed you, and keeps only those numbers. That length is how long reading the
@@ -65,7 +65,7 @@ Hooks go in your user settings, so they apply to every project. A project's own 
   next `Stop`) and dates the end of the run to when you pressed it. An Esc it finds more than 10 minutes late isn't
   dated, but the tokens still count.
 
-Prompt text, file contents, file paths, tool output and error messages are not stored. The daemon reads them on your
+Prompt text, file contents, where your files are on your computer, tool output and error messages are not stored. The daemon reads them on your
 computer to get a length or a count and drops them.
 
 ## Things to know

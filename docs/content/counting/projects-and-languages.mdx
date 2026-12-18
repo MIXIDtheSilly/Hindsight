@@ -11,13 +11,15 @@ Once a second is counted, Hindsight files it under a project, and your dashboard
 
 A project is a name, and it usually comes from git. The daemon looks at the folder you're working in and walks up (at most 40 levels) until it finds a `.git`. The name of that folder is the project. If there's no git repo, it uses the name of the working folder itself.
 
+Git worktrees count as the repo they came from. Agents like Claude Code, Codex and Cursor often work in a worktree with a random name, say `calm-heron-3f2a`. Hindsight follows it back to the main repo, so that work counts toward your project and not toward a new one with a strange name. A submodule is a repo of its own, so it keeps its own name.
+
 Where the folder comes from depends on what you were doing:
 
 | What you did | Where the project comes from |
 |---|---|
 | Prompted or ran an agent | The agent's working directory |
 | Typed in an editor with the Hindsight extension | The file's git repo, else the editor's workspace folder, else the folder the file is in |
-| Made a commit | The repo's root folder |
+| Made a commit | The repo's root folder (the main repo's, if you committed in a worktree) |
 | Answered Byte, wrote a note, or took a snapshot | The project of your most recent activity in the last 30 minutes |
 | Keyboard or mouse input in your agent's app | The same: the most recent project in the last 30 minutes |
 
@@ -48,7 +50,7 @@ Which extension maps to which language is in the daemon's `language_from_path`, 
 Each minute also goes to a tool:
 
 - **Hands-on time** goes to the app you were in, such as VS Code, Cursor, Zed or Terminal. In a terminal, or where the app wasn't recorded, it goes to the agent you were working with there if there was one within 15 minutes, such as Claude Code or Codex. Your own commits and edits in an editor go to that editor.
-- **Watching time** goes to the agent that was working: Claude Code, Codex, Cursor agent, Antigravity agent, Gemini CLI, OpenCode or Zed agent. When several agents ran, guessing one by name would be wrong, so Hindsight uses the nearest agent signal before that minute, and "Agents" when it can't tell.
+- **Watching time** goes to the agent that was working: Claude Code, Codex, Copilot, Cursor agent, Antigravity agent, Gemini CLI, OpenCode or Zed agent. When several agents ran, guessing one by name would be wrong, so Hindsight uses the nearest agent signal before that minute, and "Agents" when it can't tell.
 
 An answer to Byte goes to the agent you were working with if one ran within 15 minutes of it, and shows as "Byte" otherwise.
 

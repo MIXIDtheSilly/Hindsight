@@ -351,6 +351,7 @@ fn agent_label(key: &str) -> String {
         "cursor_agent" => "Cursor",
         "antigravity_agent" => "Antigravity",
         "gemini_cli" => "Gemini CLI",
+        "copilot" => "Copilot",
         "zed_agent" => "Zed",
         "opencode" => "OpenCode",
         other => other,

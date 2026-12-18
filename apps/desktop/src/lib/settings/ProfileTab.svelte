@@ -13,6 +13,7 @@
   import { refresh } from '$lib/live.svelte';
   import { account, keepProfile, preview, profile, reachable, signedIn, wait } from './account.svelte';
   import { countries, countryName, localZone, timeIn, zoneCity, zones } from './places';
+  import Select from './Select.svelte';
 
   const p = $derived(profile());
   const isIn = $derived(signedIn());
@@ -214,8 +215,11 @@
     status = null;
   }
 
-  const allCountries = countries();
-  const allZones = zones();
+  const countryOptions = [{ value: '', label: 'Not set' }, ...countries().map((c) => ({ value: c.code, label: c.name }))];
+  const zoneOptions = [
+    { value: '', label: 'Your browser’s, wherever you are' },
+    ...zones().map((g) => ({ label: g.region, options: g.zones.map((z) => ({ value: z.id, label: z.label })) }))
+  ];
   const here = localZone();
 
   onMount(() => {
@@ -355,33 +359,13 @@
             </div>
   
             <div class="st-field">
-              <label for="country">Country</label>
-              <span class="st-input">
-                <select id="country" bind:value={draft.country}>
-                  <option value="">Not set</option>
-                  {#each allCountries as c (c.code)}
-                    <option value={c.code}>{c.name}</option>
-                  {/each}
-                </select>
-                <svg class="st-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-              </span>
+              <label for="country" id="country-label">Country</label>
+              <Select id="country" labelledby="country-label" bind:value={draft.country} options={countryOptions} />
             </div>
   
             <div class="st-field">
-              <label for="timezone">Time zone</label>
-              <span class="st-input">
-                <select id="timezone" bind:value={draft.timezone}>
-                  <option value="">Your browser’s, wherever you are</option>
-                  {#each allZones as g (g.region)}
-                    <optgroup label={g.region}>
-                      {#each g.zones as z (z.id)}
-                        <option value={z.id}>{z.label}</option>
-                      {/each}
-                    </optgroup>
-                  {/each}
-                </select>
-                <svg class="st-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-              </span>
+              <label for="timezone" id="timezone-label">Time zone</label>
+              <Select id="timezone" labelledby="timezone-label" bind:value={draft.timezone} options={zoneOptions} />
               {#if draft.timezone !== here}
                 <button type="button" class="st-link-btn" onclick={() => (draft.timezone = here)}>Use this computer’s ({zoneCity(here)})</button>
               {/if}

@@ -101,11 +101,13 @@ pub fn to_event(
         // The editor's AI wrote it: not a sign of a person at all.
         return Ok(None);
     }
-    let kind = if hb.kind.as_deref() == Some("domain")
+    if hb.kind.as_deref() == Some("domain")
         || matches!(category, "browsing" | "researching" | "learning")
     {
-        EventKind::BrowserResearch
-    } else if category == "code reviewing" {
+        // A browser plugin's: visiting a site says nothing about working on the project.
+        return Ok(None);
+    }
+    let kind = if category == "code reviewing" {
         EventKind::DiffReviewed
     } else if hb.is_edit() {
         EventKind::EditorActivity
@@ -121,13 +123,8 @@ pub fn to_event(
             .clone()
             .or_else(|| hook::language_from_path(entity).map(str::to_string));
     }
-    let source = if kind == EventKind::BrowserResearch {
-        Source::Browser
-    } else {
-        Source::Editor
-    };
     Ok(Some(
-        Event::new(ts, source, kind)
+        Event::new(ts, Source::Editor, kind)
             .with_project(hb.project.clone())
             .with_meta(meta),
     ))
@@ -304,16 +301,13 @@ mod tests {
     }
 
     #[test]
-    fn domain_heartbeat_is_browser_research() {
-        let e = to_event(
-            &hb(json!({"entity": "docs.rs", "type": "domain"})),
-            Utc::now(),
-            &hasher(),
-        )
-        .unwrap()
-        .unwrap();
-        assert_eq!(e.kind, EventKind::BrowserResearch);
-        assert!(!serde_json::to_string(&e).unwrap().contains("docs.rs"));
+    fn browser_heartbeats_are_not_stored() {
+        let domain = json!({"entity": "docs.rs", "type": "domain"});
+        assert_eq!(kind_of(domain), None);
+        for category in ["browsing", "researching", "learning"] {
+            let page = json!({"entity": "https://docs.rs", "type": "url", "category": category});
+            assert_eq!(kind_of(page), None, "{category}");
+        }
     }
 
     #[test]
