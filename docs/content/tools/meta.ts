@@ -11,6 +11,7 @@ export default defineMeta({
     "copilot",
     "cursor",
     "antigravity",
+    "gemini-cli",
     "opencode",
     "t3-code",
     "vscode",

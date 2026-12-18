@@ -324,7 +324,8 @@ fn patch_text<'a>(tool: &str, input: &'a Value) -> Option<&'a str> {
 
 /// The added and removed lines of an editing tool call: Claude Code's `Write`, `Edit` and
 /// `MultiEdit`, OpenCode's `write`, `edit` and `patch`, Zed's `write_file` and `edit_file`,
-/// Codex's `apply_patch`, and Cursor's `Write` with `edits` (see `cursor`). `None` for any
+/// Codex's `apply_patch`, Gemini CLI's `replace` and `write_file`, and Cursor's `Write` with
+/// `edits` (see `cursor`). `None` for any
 /// other tool.
 fn edited_lines<'a>(tool: &str, input: &'a Value) -> Option<EditedLines<'a>> {
     let lines = |s: &'a str| s.lines().collect::<Vec<_>>();
@@ -349,7 +350,7 @@ fn edited_lines<'a>(tool: &str, input: &'a Value) -> Option<EditedLines<'a>> {
             added: str_field(input, "content").map(lines),
             removed: None,
         }),
-        "edit" => Some(EditedLines {
+        "edit" | "replace" => Some(EditedLines {
             added: str_any(input, &NEW_TEXT_KEYS).map(lines),
             removed: str_any(input, &OLD_TEXT_KEYS).map(lines),
         }),

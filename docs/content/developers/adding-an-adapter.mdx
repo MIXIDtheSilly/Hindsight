@@ -13,7 +13,7 @@ Pick the one the tool already makes easy.
 
 | Way | Used by | Good when |
 |---|---|---|
-| `hindsight-daemon emit --source <name>` with JSON on stdin | Claude Code, Codex, Copilot, Cursor, Antigravity, OpenCode | The tool can run a command on events (hooks). |
+| `hindsight-daemon emit --source <name>` with JSON on stdin | Claude Code, Codex, Copilot, Cursor, Antigravity, Gemini CLI, OpenCode | The tool can run a command on events (hooks). |
 | `POST /v1/editor` on the local API | The VS Code extension | The tool is an editor you can write an extension for. |
 | `POST /v1/events` on the local API | Anything else | You can build whole events yourself. |
 | The daemon as a language server (`hindsight-daemon lsp`) | Zed | The tool has no way to watch edits except by being a language server. |
@@ -92,7 +92,7 @@ echo '{"hook_event_name":"UserPromptSubmit","session_id":"abc","cwd":"/home/me/m
 hindsight-daemon status
 ```
 
-If the tool's payloads look different from Claude Code's, translate them in the daemon rather than in the tool. Codex, Copilot, Cursor and Antigravity each have a module (`codex.rs`, `copilot.rs`, `cursor.rs`, `antigravity.rs`) that maps their payloads into the same `HookInput` struct. The OpenCode plugin does the opposite and does its translating in TypeScript (`adapters/opencode/src/payload.ts`) before calling `emit`.
+If the tool's payloads look different from Claude Code's, translate them in the daemon rather than in the tool. Codex, Copilot, Cursor, Antigravity and Gemini CLI each have a module (`codex.rs`, `copilot.rs`, `cursor.rs`, `antigravity.rs`, `gemini.rs`) that maps their payloads into the same `HookInput` struct. The OpenCode plugin does the opposite and does its translating in TypeScript (`adapters/opencode/src/payload.ts`) before calling `emit`.
 
 ## The local API route
 
@@ -131,7 +131,7 @@ The VS Code extension (`adapters/vscode/src/daemon.ts`) is a good model for bein
 
 `disconnect` removes the same entries. Neither one touches a config file it can't parse. It says so and leaves it alone.
 
-Tools differ in the details, and the code carries the scars. Codex skips hooks until you trust them, and trust is tied to a hook's position in the file, so `connect` updates its hooks where they are and never moves them. Cursor and Codex on Windows run hooks through PowerShell, where a quoted path followed by arguments won't parse, so those commands call the path with `&`. VS Code and Cursor get the extension through their own `--install-extension`. OpenCode gets the plugin files copied into its config folder, with a `daemon-path` file naming the binary. Zed gets only the `daemon-path` file, because its extension runs the daemon as a language server.
+Tools differ in the details, and the code carries the scars. Codex skips hooks until you trust them, and trust is tied to a hook's position in the file, so `connect` updates its hooks where they are and never moves them. Cursor, Codex and Gemini CLI on Windows run hooks through PowerShell, where a quoted path followed by arguments won't parse, so those commands call the path with `&`. VS Code and Cursor get the extension through their own `--install-extension`. OpenCode gets the plugin files copied into its config folder, with a `daemon-path` file naming the binary. Zed gets only the `daemon-path` file, because its extension runs the daemon as a language server.
 
 ### Steps to add a tool
 

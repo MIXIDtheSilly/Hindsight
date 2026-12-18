@@ -13,7 +13,7 @@
   !insertmacro HINDSIGHT_STOP
 !macroend
 
-; Hook the daemon into the tools this user has: Claude Code's, Codex's, Copilot's, Cursor's and
+; Hook the daemon into the tools this user has: Claude Code's, Codex's, Copilot's, Cursor's, Gemini CLI's and
 ; Antigravity's hooks, the OpenCode plugin and the VS Code / Cursor / Antigravity extension. The app runs this again at every start, for tools
 ; installed later.
 !macro NSIS_HOOK_POSTINSTALL
@@ -21,7 +21,7 @@
   ; "hackclub" (`Software\<publisher>\Hindsight`); this one writes it under the real publisher.
   DeleteRegKey HKCU "Software\hackclub\Hindsight"
   DeleteRegKey /ifempty HKCU "Software\hackclub"
-  DetailPrint "Connecting Hindsight to Claude Code, Codex, OpenCode, VS Code, Copilot, Cursor and Antigravity..."
+  DetailPrint "Connecting Hindsight to Claude Code, Codex, OpenCode, VS Code, Copilot, Cursor, Gemini CLI and Antigravity..."
   nsExec::ExecToLog '"$INSTDIR\hindsight-daemon.exe" connect --vscode-extension "$INSTDIR\hindsight-vscode.vsix"'
   Pop $0
 !macroend

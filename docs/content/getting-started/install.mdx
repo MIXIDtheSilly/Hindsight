@@ -55,6 +55,7 @@ It only touches tools that are on your computer. It writes nothing if a tool is 
 | Copilot | A hooks file of Hindsight's own, `hooks/hindsight.json` in `~/.copilot` (or `$COPILOT_HOME`). Written only if Copilot is installed, and never merged into your own hooks files. |
 | Cursor agent | Hooks merged into `~/.cursor/hooks.json`. |
 | Antigravity agent | A `hindsight` entry in `~/.gemini/config/hooks.json`. |
+| Gemini CLI | Hooks named `hindsight` merged into `settings.json` in `$GEMINI_CLI_HOME/.gemini`, or `~/.gemini`. The first time, your original is saved as `settings.json.before-hindsight`. Antigravity keeps its hooks in the same folder, in a different file, and neither touches the other's. |
 | OpenCode | A plugin in `~/.config/opencode/plugins/hindsight` (under `$XDG_CONFIG_HOME` if you set it), plus a `daemon-path` file that names the tracker. |
 | VS Code, Cursor, Antigravity editors | The Hindsight extension, installed with each editor's own `--install-extension` command. |
 | Zed | A `daemon-path` file in the Hindsight extension's folder inside Zed's data folder. You still add the Hindsight extension inside Zed. |

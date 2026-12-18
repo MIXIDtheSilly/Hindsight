@@ -15,6 +15,7 @@
     { id: 'vscode', name: 'VS Code', icon: 'visual-studio-code.svg', parts: ['VS Code'], conn: ['vscode'] },
     { id: 'copilot', name: 'Copilot', icon: 'github.svg', parts: ['Copilot'], conn: ['copilot'] },
     { id: 'antigravity', name: 'Antigravity', icon: 'antigravity.svg', parts: ['Antigravity agent', 'Antigravity'], conn: ['antigravity_agent', 'antigravity_editor'] },
+    { id: 'gemini', name: 'Gemini CLI', icon: 'gemini.svg', parts: ['Gemini CLI'], conn: ['gemini_cli'] },
     { id: 'opencode', name: 'OpenCode', icon: 'opencode-icon.svg', parts: ['OpenCode'], conn: ['opencode'] },
     { id: 'zed', name: 'Zed', icon: 'zedindustries.svg', parts: ['Zed'], conn: ['zed_agent'] }
   ];
@@ -89,7 +90,7 @@
     return [
       ok('Claude Code'),
       previewRun > 1 ? ok('Codex') : { tool: 'Codex', state: 'failed', detail: 'hooks.json is locked' },
-      ok('OpenCode'), ok('VS Code'), no('Cursor'), no('Cursor agent'), no('Antigravity'), no('Antigravity agent'), no('Copilot'), no('Zed')
+      ok('OpenCode'), ok('VS Code'), no('Cursor'), no('Cursor agent'), no('Antigravity'), no('Antigravity agent'), no('Gemini CLI'), no('Copilot'), no('Zed')
     ];
   }
 

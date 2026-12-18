@@ -312,6 +312,10 @@ pub fn agent_from_env(is_set: impl Fn(&str) -> bool) -> Option<Source> {
         Some(Source::cursor_agent())
     } else if is_set("ANTIGRAVITY_CONVERSATION_ID") {
         Some(Source::antigravity_agent())
+    } else if is_set("GEMINI_CLI") {
+        // Gemini CLI puts `GEMINI_CLI=1` in the environment of its shell tool, not of its
+        // hooks. Antigravity is checked first: its shell descends from Gemini CLI's.
+        Some(Source::gemini_cli())
     } else if is_set("COPILOT_AGENT_SESSION_ID") {
         // Not `COPILOT_CLI`, `COPILOT_HOME` and the like, which Copilot's hooks and its
         // runtime carry too: only the agent's own commands get a session id.
@@ -574,6 +578,15 @@ mod tests {
             Some(Source::antigravity_agent())
         );
         assert_eq!(agent_from_env(with(&["ANTIGRAVITY_VSCODE_HOST"])), None);
+        // Gemini CLI's shell tool; Antigravity's own variables win over it.
+        assert_eq!(
+            agent_from_env(with(&["GEMINI_CLI"])),
+            Some(Source::gemini_cli())
+        );
+        assert_eq!(
+            agent_from_env(with(&["GEMINI_CLI", "ANTIGRAVITY_CONVERSATION_ID"])),
+            Some(Source::antigravity_agent())
+        );
         // Copilot's agent's command, as seen in VS Code 1.149 (the Copilot CLI's runtime sets
         // the same); its hooks' environment has the other `COPILOT_*` variables, not this one.
         assert_eq!(

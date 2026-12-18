@@ -571,6 +571,17 @@ fn antigravity_hooks_installed() -> bool {
         })
 }
 
+/// Whether Gemini CLI's user `settings.json` (`$GEMINI_CLI_HOME/.gemini` or `~/.gemini`) has
+/// our hooks.
+fn gemini_cli_hooks_installed() -> bool {
+    std::env::var_os("GEMINI_CLI_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf()))
+        .and_then(|home| std::fs::read_to_string(home.join(".gemini").join("settings.json")).ok())
+        .is_some_and(|s| s.contains("hindsight-daemon") && s.contains("emit --source gemini-cli"))
+}
+
 /// The plugin's package name (`adapters/opencode/package.json`).
 const OPENCODE_PLUGIN: &str = "opencode-hindsight";
 
@@ -704,6 +715,11 @@ async fn get_connections(State(s): State<AppState>) -> ApiResult<Vec<Connection>
         Some(&Source::antigravity_agent()),
     )?;
     let antigravity_hooks = antigravity_hooks_installed();
+    let gemini_cli_seen = s.db.last_event_ts(
+        &["prompt_submitted", "tool_used"],
+        Some(&Source::gemini_cli()),
+    )?;
+    let gemini_cli_hooks = gemini_cli_hooks_installed();
     // From the Hindsight extension, or a WakaTime plugin (whose heartbeats that aren't
     // edits are stored as presence, see `wakatime`).
     let editor_seen = s.db.last_event_ts(
@@ -817,6 +833,17 @@ async fn get_connections(State(s): State<AppState>) -> ApiResult<Vec<Connection>
             },
             connected: antigravity_hooks || recent(antigravity_seen),
             last_seen: antigravity_seen,
+        },
+        Connection {
+            id: "gemini_cli",
+            name: "Gemini CLI",
+            detail: match (gemini_cli_hooks, recent(gemini_cli_seen)) {
+                (_, true) => "Prompts and tool use arriving".into(),
+                (true, false) => "Hooks installed, nothing this week".into(),
+                (false, _) => "Hooks not found in ~/.gemini/settings.json".into(),
+            },
+            connected: gemini_cli_hooks || recent(gemini_cli_seen),
+            last_seen: gemini_cli_seen,
         },
         Connection {
             id: "zed_agent",

@@ -29,6 +29,9 @@ pub const CODEX: &str = "codex";
 pub const CURSOR_AGENT: &str = "cursor-agent";
 /// The name the events of Antigravity's agent carry in [`Source::Other`].
 pub const ANTIGRAVITY_AGENT: &str = "antigravity-agent";
+/// The name Gemini CLI's events carry in [`Source::Other`]. Antigravity shares its `~/.gemini`
+/// folder but is a different agent with a different name.
+pub const GEMINI_CLI: &str = "gemini-cli";
 
 /// The name the events of GitHub Copilot's agent carry in [`Source::Other`]: agent mode in
 /// VS Code and the Copilot CLI, which share one hooks format. Typing in VS Code is
@@ -36,13 +39,14 @@ pub const ANTIGRAVITY_AGENT: &str = "antigravity-agent";
 pub const COPILOT: &str = "copilot";
 
 /// The agents that travel as [`Source::Other`].
-const OTHER_AGENTS: [&str; 6] = [
+const OTHER_AGENTS: [&str; 7] = [
     OPENCODE,
     ZED_AGENT,
     CODEX,
     CURSOR_AGENT,
     ANTIGRAVITY_AGENT,
     COPILOT,
+    GEMINI_CLI,
 ];
 
 /// What produced the event.
@@ -69,6 +73,7 @@ impl Source {
             "codex" => Source::codex(),
             "cursor-agent" => Source::cursor_agent(),
             "antigravity-agent" => Source::antigravity_agent(),
+            "gemini-cli" => Source::gemini_cli(),
             "copilot" => Source::copilot(),
             "editor" => Source::Editor,
             "desktop" => Source::Desktop,
@@ -103,6 +108,11 @@ impl Source {
     /// Antigravity's agent. Like OpenCode, it travels as `Other`.
     pub fn antigravity_agent() -> Source {
         Source::Other(ANTIGRAVITY_AGENT.into())
+    }
+
+    /// Gemini CLI. Like OpenCode, it travels as `Other`.
+    pub fn gemini_cli() -> Source {
+        Source::Other(GEMINI_CLI.into())
     }
 
     /// GitHub Copilot's agent. Like OpenCode, it travels as `Other`.
@@ -631,10 +641,15 @@ mod tests {
             Source::parse("antigravity-agent"),
             Source::antigravity_agent()
         );
+        assert_eq!(Source::parse("gemini_cli"), Source::gemini_cli());
+        assert_eq!(Source::parse("Gemini-CLI"), Source::gemini_cli());
+        // Antigravity shares Gemini CLI's folder, not its name.
+        assert_ne!(Source::gemini_cli(), Source::antigravity_agent());
         for agent in [
             Source::codex(),
             Source::cursor_agent(),
             Source::antigravity_agent(),
+            Source::gemini_cli(),
             Source::copilot(),
         ] {
             assert!(agent.is_agent());

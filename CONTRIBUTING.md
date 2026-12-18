@@ -76,7 +76,7 @@ Without `DATABASE_URL` it is skipped.
 
 An adapter turns another tool's activity into `Event`s. Look at `adapters/claude-code` and
 `crates/hindsight-daemon/src/hook.rs` for the pattern (`codex.rs`, `copilot.rs`, `cursor.rs`,
-`antigravity.rs` and `zed_agent.rs` are the others): map the payload to events, store lengths
+`antigravity.rs`, `gemini.rs` and `zed_agent.rs` are the others): map the payload to events, store lengths
 and hashes only, print nothing to stdout, and document exactly what is recorded in the
 adapter's README and [https://hindsight.hackclub.com/docs/privacy](https://hindsight.hackclub.com/docs/privacy). If installing it touches the user's
 config, add it to `hindsight-daemon connect` / `disconnect` (`connect.rs`).

@@ -1,0 +1,108 @@
+---
+title: Gemini CLI
+description: How Hindsight hooks into Gemini CLI, how it tells your prompts from a headless run, and how it shares ~/.gemini with Antigravity.
+sidebar:
+  order: 6
+---
+
+Gemini CLI needs nothing from you. Hindsight adds its hooks to Gemini CLI's `settings.json`, and Gemini CLI runs them
+from the next session on. There's nothing to trust.
+
+## What gets installed
+
+Hindsight merges four hooks into `settings.json` in Gemini CLI's folder: `$GEMINI_CLI_HOME/.gemini` if you've set
+`GEMINI_CLI_HOME`, otherwise `~/.gemini` (on Windows, `C:\Users\you\.gemini\settings.json`). Your other settings and
+hooks stay where they are, and the first time it changes the file, Hindsight saves your original as
+`settings.json.before-hindsight`.
+
+Hindsight decides Gemini CLI is installed when its folder holds a `settings.json`, a `tmp` folder (its saved chats) or a
+login, or when the `gemini` command is found. A bare `~/.gemini` isn't enough, because [Antigravity](/tools/antigravity)
+keeps its files there too.
+
+| Event | When it fires |
+| --- | --- |
+| `BeforeAgent` | You send a prompt |
+| `BeforeTool` | A tool call is about to run (this starts a stopwatch) |
+| `AfterTool` | A tool call finished |
+| `AfterAgent` | The agent finished its run |
+
+Each one is named `hindsight`, which is how Gemini CLI's `/hooks panel` lists them.
+
+```json
+"AfterAgent": [
+  {
+    "hooks": [
+      {
+        "name": "hindsight",
+        "type": "command",
+        "command": "\"/home/you/.local/bin/hindsight-daemon\" emit --source gemini-cli",
+        "timeout": 5000
+      }
+    ]
+  }
+]
+```
+
+Gemini CLI runs hooks through PowerShell on Windows, where a quoted path followed by arguments won't parse, so there
+the command calls the path with `&`: `& 'C:\Users\you\AppData\Local\Hindsight\hindsight-daemon.exe' emit --source gemini-cli`.
+Timeouts are in milliseconds: 10,000 for `BeforeAgent`, 5,000 for the rest.
+
+Gemini CLI allows comments in `settings.json`. Hindsight doesn't, so a file with comments in it is left alone, and
+`connect` says it isn't valid JSON. Take the comments out and run `connect` again.
+
+## What Hindsight sees
+
+- **Your prompts.** A length and a keyed hash.
+- **The run.** A prompt starts it. `AfterAgent` ends it. If you cancel a run, Gemini CLI fires no hook, so Hindsight
+  closes it by the usual [rules for loose runs](/counting/watching#what-counts-as-a-run).
+- **Tool calls.** The tool's name, how long it took (the time between `BeforeTool` and `AfterTool`), and whether it
+  failed. For `write_file` and `replace` it counts lines added and removed, and takes a language and a hashed path.
+  A failed call's error is checked only for being there.
+- **Tokens and the model.** Gemini CLI writes each model request's usage to the session's chat file. When a run ends,
+  Hindsight adds up the requests since your last prompt. Cached input is counted as cache reads, and reasoning tokens
+  as output.
+- **How much it said.** The length of the agent's replies in that run.
+
+Prompt text, code, file paths and tool output are used only for lengths, counts and hashes, then dropped. From the chat
+file, only token counts, the model and message lengths are read, plus the first line, to see whether it's a subagent's.
+
+## Things to know
+
+- **`gemini -p` isn't you.** A headless run triggers the same hooks, and nothing in their payload says it's headless.
+  The first time a session sends a prompt, Hindsight looks at the command line of the `gemini` process running the hook.
+  If it has `-p` or `--prompt`, the session's prompts start runs but don't count as prompts. The answer is kept for
+  the session. On Linux that's a read of `/proc`. On macOS it's `ps`, and on Windows a short PowerShell lookup, once per
+  session. A lookup that finds nothing counts as you.
+- **Piped input counts as typed.** `echo "fix it" | gemini` leaves nothing in the command line to see, so Hindsight
+  can't tell it from you typing. `gemini -i "..."` (runs a prompt, then stays open) and an editor driving
+  Gemini CLI for you to type into, like Zed's, count as typed.
+- **Subagents.** A subagent's prompt is the agent talking to itself, so it starts a run without counting as a prompt.
+- **A run you cancel loses its tokens.** With no `AfterAgent`, nothing reads the chat file for that run, and the next run
+  counts only what comes after its own prompt.
+- **Commits.** A commit made from Gemini CLI's shell tool is recorded as Gemini CLI's. It tells by `GEMINI_CLI`, which
+  Gemini CLI sets only for the shell tool. See [Commits](/tools#commits).
+
+## Sharing `~/.gemini` with Antigravity
+
+Gemini CLI and Antigravity both keep files in `~/.gemini`, but never the same ones. Gemini CLI's hooks are in
+`settings.json`. Antigravity's are a `hindsight` entry in `config/hooks.json`. Connecting or disconnecting one
+doesn't read or write the other's file, so you can have either, or both, and each keeps its own hooks and yours.
+Their events are separate too: `gemini-cli` and `antigravity-agent`.
+
+## Check that it's working
+
+Send Gemini CLI a prompt, then look at the timeline on your [Today page](/dashboard/today). `hindsight-daemon status`
+prints a count of stored events if you want to watch it go up.
+
+If nothing shows up, open `/hooks panel` in Gemini CLI and look for the `hindsight` hooks. Hooks are on by default. If
+you've turned them off with `/hooks disable-all`, turn them back on with `/hooks enable-all`. Errors from a hook go to
+`emit.log` in the data folder.
+
+## Disconnect
+
+```powershell
+hindsight-daemon disconnect
+```
+
+This removes Hindsight's hooks from `settings.json`. If the file held nothing else, it's deleted. Your own hooks stay.
+Like every tool, Gemini CLI is hooked up again at Hindsight's next start unless you've uninstalled it.

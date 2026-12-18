@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Hindsight works with Claude Code, Codex, GitHub Copilot, Cursor, Antigravity, OpenCode, VS Code and Zed. You don't install anything
+Hindsight works with Claude Code, Codex, GitHub Copilot, Cursor, Antigravity, Gemini CLI, OpenCode, VS Code and Zed. You don't install anything
 for them. The desktop app finds the ones on your computer and hooks the daemon into each, the first time you run it and
 again every time it starts. Install a new tool later and it gets picked up the next time Hindsight opens.
 
@@ -24,6 +24,9 @@ again every time it starts. Install a new tool later and it gets picked up the n
   </Card>
   <Card title="Antigravity" href="/tools/antigravity" icon="rocket">
     One hooks entry for the app, the IDE and the CLI, plus the IDE extension.
+  </Card>
+  <Card title="Gemini CLI" href="/tools/gemini-cli" icon="sparkles">
+    Hooks in `~/.gemini/settings.json`, beside Antigravity's without touching them.
   </Card>
   <Card title="OpenCode" href="/tools/opencode" icon="square-terminal">
     A small plugin in OpenCode's plugins folder.
@@ -54,6 +57,7 @@ you type and read. Cursor and Antigravity are both, so they're two connections e
 | Copilot | No | No | Yes | Yes | Yes |
 | Cursor | Yes, with the extension | Yes, with the extension | Yes | Yes | Yes |
 | Antigravity | Yes, in the IDE, with the extension | Yes, in the IDE | Yes | Yes | Yes |
+| Gemini CLI | No | No | Yes | Yes | Yes |
 | OpenCode | No | No | Yes | Yes | Yes |
 | VS Code | Yes | Yes | No | No | No |
 | Zed | Yes, with Zed's extension | No | Yes, Zed's own agent | Yes, Zed's own agent | Yes, Zed's own agent |
@@ -72,7 +76,7 @@ start at [How time counts](/counting).
 Commits are a separate hook. The first time one of the agent hooks above fires inside a git repo, the daemon adds a
 `post-commit` hook to that repo. A commit made from an agent's shell is recorded as the agent's. Hindsight knows it's
 the agent from an environment variable the agent sets: `CLAUDECODE`, `CODEX_TOOL_CALL_ID`, `CURSOR_AGENT`,
-`ANTIGRAVITY_CONVERSATION_ID`, `COPILOT_AGENT_SESSION_ID` or `OPENCODE_SESSION_ID`. Anything else is yours.
+`ANTIGRAVITY_CONVERSATION_ID`, `GEMINI_CLI`, `COPILOT_AGENT_SESSION_ID` or `OPENCODE_SESSION_ID`. Anything else is yours.
 
 Set `HINDSIGHT_GIT_HOOK=off` in the environment the agent runs in and the daemon stops adding the hook on its own.
 
@@ -92,6 +96,7 @@ page. On Windows `~` means your user folder, like `C:\Users\you`.
 | Copilot | A hooks file at `~/.copilot/hooks/hindsight.json` |
 | Cursor agent | Hooks in `~/.cursor/hooks.json` |
 | Antigravity agent | A `hindsight` entry in `~/.gemini/config/hooks.json` |
+| Gemini CLI | Hooks named `hindsight` in `~/.gemini/settings.json` |
 | OpenCode | A plugin folder at `~/.config/opencode/plugins/hindsight` |
 | VS Code, Cursor, Antigravity IDE | The Hindsight extension, installed with each editor's own command line |
 | Zed | A `daemon-path` file for Zed's extension to read |
@@ -107,6 +112,7 @@ VS Code           already connected
 Cursor            already connected
 Antigravity       not installed
 Cursor agent      already connected
+Gemini CLI        already connected
 Antigravity agent not installed
 Zed               not installed
 ```

@@ -33,7 +33,7 @@ The Rust workspace in `Cargo.toml` has four members. The adapters sit next to it
 | `crates/hindsight-daemon` | The `hindsight-daemon` binary: local API, SQLite store, presence, sync, and the `connect` command that hooks it into your tools. |
 | `crates/hindsight-server` | The `hindsight-server` binary: HTTP API, Postgres migrations, the website dashboard, OAuth and API keys. It also serves the files in `website/`. |
 | `apps/desktop` | The desktop app. Tauri (Rust) in `src-tauri`, SvelteKit in `src`. Tray icon, Byte's popup, and the same dashboard pages as the website. |
-| `adapters/claude-code`, `codex`, `copilot`, `cursor`, `antigravity` | A `hooks.json` each. The daemon merges it into the tool's own config (Copilot's goes in a file of its own). |
+| `adapters/claude-code`, `codex`, `copilot`, `cursor`, `antigravity`, `gemini-cli` | A `hooks.json` each. The daemon merges it into the tool's own config (Copilot's goes in a file of its own). |
 | `adapters/opencode` | A TypeScript plugin that runs `hindsight-daemon emit` for OpenCode. |
 | `adapters/vscode` | A TypeScript extension for VS Code, Cursor and VSCodium that reports your typing to the local API. |
 | `adapters/zed` | A Rust extension (built by Zed for WebAssembly, outside the workspace) that starts `hindsight-daemon lsp` as a language server. |

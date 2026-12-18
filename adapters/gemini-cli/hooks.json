@@ -1,0 +1,54 @@
+{
+  "hooks": {
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "name": "hindsight",
+            "type": "command",
+            "command": "hindsight-daemon emit --source gemini-cli",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "name": "hindsight",
+            "type": "command",
+            "command": "hindsight-daemon emit --source gemini-cli",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "name": "hindsight",
+            "type": "command",
+            "command": "hindsight-daemon emit --source gemini-cli",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "name": "hindsight",
+            "type": "command",
+            "command": "hindsight-daemon emit --source gemini-cli",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}
